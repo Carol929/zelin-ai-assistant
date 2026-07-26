@@ -21,14 +21,27 @@
     <URI>\ZelinAIAssistant\obsidian-radar</URI>
   </RegistrationInfo>
   <Triggers>
+    <!-- TWO triggers on purpose. A LogonTrigger alone only arms when a logon
+         event actually happens, so a task registered inside an already-open
+         session never schedules anything: `Get-ScheduledTaskInfo` reports an
+         EMPTY NextRunTime for every task, the radars never fire, and a dead
+         resident daemon is never restarted. Confirmed on a real box, where all
+         six tasks sat at NextRun="" until this was added.
+         The TimeTrigger's StartBoundary is deliberately in the past, so the
+         repetition is armed the moment the task is registered and keeps
+         running from then on, logon or no logon. -->
     <LogonTrigger>
       <Enabled>true</Enabled>
+      <UserId>@USER_ID@</UserId>
+    </LogonTrigger>
+    <TimeTrigger>
+      <Enabled>true</Enabled>
+      <StartBoundary>2020-01-01T00:00:00</StartBoundary>
       <Repetition>
         <Interval>PT30M</Interval>
         <StopAtDurationEnd>false</StopAtDurationEnd>
       </Repetition>
-      <UserId>@USER_ID@</UserId>
-    </LogonTrigger>
+    </TimeTrigger>
   </Triggers>
   <Principals>
     <Principal id="Author">

@@ -95,12 +95,27 @@ class RenderTemplatesTestCase(unittest.TestCase):
                 self.fail("%s is not well-formed XML: %s" % (name, exc))
             self.assertTrue(root.tag.endswith("}Task") or root.tag == "Task", name)
 
-    def test_resident_tasks_have_logon_trigger_and_restart_no_repetition(self):
+    def test_resident_tasks_have_logon_trigger_restart_and_keepalive(self):
+        """This used to assert resident tasks carry NO repetition. A real box
+        disproved it: both exited (actd 0xC000013A, webui 1) and Task Scheduler
+        had still not restarted either 17 minutes later, so RestartOnFailure is
+        not the KeepAlive equivalent docs/WINDOWS.md hoped it was. The minute
+        repetition is, because MultipleInstancesPolicy=IgnoreNew makes retrying
+        a no-op while the daemon is alive."""
         for name in RESIDENT:
             root = ET.fromstring(self.rendered[name])
             trig = root.find(f"{NS}Triggers/{NS}LogonTrigger")
             self.assertIsNotNone(trig, name)
-            self.assertIsNone(trig.find(f"{NS}Repetition"), name)
+            tt = root.find(f"{NS}Triggers/{NS}TimeTrigger")
+            self.assertIsNotNone(tt, name)   # armed at registration
+            rep = tt.find(f"{NS}Repetition")
+            self.assertIsNotNone(rep, name)
+            self.assertEqual(rep.find(f"{NS}Interval").text, "PT1M", name)
+            # belt and braces: the keepalive only stays idempotent while
+            # overlapping instances are dropped
+            self.assertEqual(
+                root.find(f"{NS}Settings/{NS}MultipleInstancesPolicy").text,
+                "IgnoreNew", name)
             self.assertIsNotNone(root.find(f"{NS}Settings/{NS}RestartOnFailure"),
                                  name)
             # no execution time limit on a resident daemon
@@ -114,7 +129,10 @@ class RenderTemplatesTestCase(unittest.TestCase):
     def test_periodic_tasks_repeat_at_the_right_interval_no_restart(self):
         for name, (module, interval) in PERIODIC.items():
             root = ET.fromstring(self.rendered[name])
-            rep = root.find(f"{NS}Triggers/{NS}LogonTrigger/{NS}Repetition")
+            # on the TimeTrigger, not the LogonTrigger: a LogonTrigger only
+            # arms on an actual logon, so a task registered mid-session had
+            # an empty NextRunTime and never fired at all.
+            rep = root.find(f"{NS}Triggers/{NS}TimeTrigger/{NS}Repetition")
             self.assertIsNotNone(rep, name)
             self.assertEqual(rep.find(f"{NS}Interval").text, interval, name)
             self.assertIsNone(root.find(f"{NS}Settings/{NS}RestartOnFailure"),
@@ -171,6 +189,32 @@ class RenderCliTestCase(unittest.TestCase):
             ET.fromstring(text)
             for token in ts._TOKENS:
                 self.assertNotIn(token, text, p.name)
+
+
+class TriggersAreArmedTestCase(unittest.TestCase):
+    """Regression for the emptiest possible symptom: NextRunTime = "".
+
+    Every task needs a LogonTrigger (start me at logon) AND a TimeTrigger whose
+    StartBoundary is in the past (arm me NOW, even though this session's logon
+    already happened). With only the former, registering inside an open session
+    schedules nothing at all.
+    """
+
+    def setUp(self):
+        self.rendered = ts.render_all(PY, REPO, CLAUDE_DIR, USER_ID)
+
+    def test_every_task_has_both_triggers_and_a_past_start(self):
+        for name, text in self.rendered.items():
+            root = ET.fromstring(text)
+            self.assertIsNotNone(
+                root.find(f"{NS}Triggers/{NS}LogonTrigger"), name)
+            tt = root.find(f"{NS}Triggers/{NS}TimeTrigger")
+            self.assertIsNotNone(tt, name)
+            start = tt.find(f"{NS}StartBoundary").text
+            self.assertLess(start, "2021-01-01T00:00:00", name)
+            rep = tt.find(f"{NS}Repetition")
+            self.assertIsNotNone(rep, name)
+            self.assertEqual(rep.find(f"{NS}StopAtDurationEnd").text, "false", name)
 
 
 if __name__ == "__main__":
