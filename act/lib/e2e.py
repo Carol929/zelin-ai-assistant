@@ -54,7 +54,7 @@ import uuid
 from pathlib import Path
 from typing import Tuple
 
-from act.lib import config
+from act.lib import config, platform
 
 # --------------------------------------------------------------------------- #
 # Blob constants (frozen wire format — see module docstring / plan §4.2)
@@ -265,7 +265,7 @@ def sync_device_id() -> str:
     SYNC_DEVICE_ID_PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp = SYNC_DEVICE_ID_PATH.with_suffix(".tmp")
     tmp.write_text(val + "\n", encoding="utf-8")
-    os.replace(tmp, SYNC_DEVICE_ID_PATH)
+    platform.atomic_replace(tmp, SYNC_DEVICE_ID_PATH)
     return val
 
 
@@ -298,7 +298,7 @@ def save_pairing(device_id: str, epoch: int, k_i: bytes) -> Path:
         os.chmod(tmp, _FILE_MODE)
     except OSError:
         pass
-    os.replace(tmp, path)
+    platform.atomic_replace(tmp, path)
     return path
 
 

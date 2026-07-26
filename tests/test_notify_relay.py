@@ -53,7 +53,11 @@ class QueueWriteTestCase(unittest.TestCase):
         self.assertFalse(any(n.endswith(".tmp") for n in names))
 
     def test_write_failure_returns_none_and_leaves_no_corpse(self):
-        with mock.patch("act.lib.notify.os.replace", side_effect=OSError("boom")):
+        # the rename now goes through the OS seam (platform.atomic_replace),
+        # so notify.py no longer imports os itself. A bare OSError is not the
+        # Windows sharing race, so it is not retried — it surfaces at once,
+        # exactly as before.
+        with mock.patch("act.lib.platform.os.replace", side_effect=OSError("boom")):
             self.assertIsNone(notify._queue_write("t", "b"))
         self.assertEqual(list(config.NOTIFY_QUEUE_DIR.iterdir()), [])
 

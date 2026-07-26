@@ -40,7 +40,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import urlparse
 
-from act.lib import config
+from act.lib import config, platform
 
 # --------------------------------------------------------------------------- #
 # inbox action allow-list
@@ -169,7 +169,7 @@ def write_inbox(payload: dict) -> str:
     tmp = target.with_suffix(".json.tmp")
     data = json.dumps(rec, ensure_ascii=False, sort_keys=True).encode("utf-8")
     tmp.write_bytes(data)
-    os.replace(tmp, target)
+    platform.atomic_replace(tmp, target)
     return target.name
 
 

@@ -37,13 +37,12 @@ decision-15 heartbeat: a dead sync and "nothing to upload" stay distinguishable)
 from __future__ import annotations
 
 import json
-import os
 import urllib.request
 import uuid
 from pathlib import Path
 from typing import Callable, Iterator, List, Optional, Tuple
 
-from act.lib import analytics, config, secrets
+from act.lib import analytics, config, platform, secrets
 
 CURSOR_PATH: Path = config.STATE_DIR / "analytics_sync.json"
 DEVICE_ID_PATH: Path = config.STATE_DIR / "device_id"
@@ -84,7 +83,7 @@ def _device_id() -> str:
     DEVICE_ID_PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp = DEVICE_ID_PATH.with_suffix(".tmp")
     tmp.write_text(val + "\n", encoding="utf-8")
-    os.replace(tmp, DEVICE_ID_PATH)
+    platform.atomic_replace(tmp, DEVICE_ID_PATH)
     return val
 
 
@@ -110,7 +109,7 @@ def _save_cursor(file_name: str, offset: int) -> None:
     tmp = CURSOR_PATH.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2),
                    encoding="utf-8")
-    os.replace(tmp, CURSOR_PATH)
+    platform.atomic_replace(tmp, CURSOR_PATH)
 
 
 def _cursor_offset(file_name: str) -> int:

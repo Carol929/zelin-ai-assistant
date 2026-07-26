@@ -75,7 +75,7 @@ import uuid
 from pathlib import Path
 from typing import Iterator, List, Optional, Tuple
 
-from act.lib import config, e2e
+from act.lib import config, e2e, platform
 
 # --------------------------------------------------------------------------- #
 # Paths (all env-driven, same layer as the rest of the project)
@@ -223,7 +223,7 @@ def _atomic_write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, path)
+    platform.atomic_replace(tmp, path)
 
 
 def _load_json(path: Path) -> dict:
@@ -275,7 +275,7 @@ def _load_or_create_channel_id() -> str:
     _ensure_sync_dir()
     tmp = CHANNEL_ID_PATH.with_suffix(".tmp")
     tmp.write_text(val + "\n", encoding="utf-8")
-    os.replace(tmp, CHANNEL_ID_PATH)
+    platform.atomic_replace(tmp, CHANNEL_ID_PATH)
     try:
         os.chmod(CHANNEL_ID_PATH, 0o600)
     except OSError:
@@ -319,7 +319,7 @@ def _load_or_create_write_secret() -> str:
     _ensure_sync_dir()
     tmp = WRITE_SECRET_PATH.with_suffix(".tmp")
     tmp.write_text(val + "\n", encoding="utf-8")
-    os.replace(tmp, WRITE_SECRET_PATH)
+    platform.atomic_replace(tmp, WRITE_SECRET_PATH)
     try:
         os.chmod(WRITE_SECRET_PATH, 0o600)
     except OSError:
@@ -738,7 +738,7 @@ class Syncd:
             return False
         self._ledger_append(action_id)
         try:
-            os.replace(tmp, path)
+            platform.atomic_replace(tmp, path)
         except OSError as e:
             # Already ledgered: the action is dropped (safe direction — the
             # phone never sees it applied and can retry), never double-applied.

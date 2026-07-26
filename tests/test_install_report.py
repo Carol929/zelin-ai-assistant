@@ -97,6 +97,7 @@ class ConcurrentWriteTestCase(unittest.TestCase):
         for t in threads:
             t.start()
         torn = 0
+        denied = 0
         while any(t.is_alive() for t in threads):
             if install_report.REPORT_PATH.exists():
                 try:
@@ -104,10 +105,24 @@ class ConcurrentWriteTestCase(unittest.TestCase):
                         encoding="utf-8"))
                 except ValueError:
                     torn += 1
+                except PermissionError:
+                    # Windows only: for the microseconds MoveFileEx takes to
+                    # swap the destination it is delete-pending, and CPython's
+                    # open() cannot share that — the reader is REFUSED. It is
+                    # never handed half a file, so the §23 guarantee holds;
+                    # this is a distinct outcome from a torn read, not a
+                    # softer version of it. Left uncaught this escaped the
+                    # `except ValueError` above, so the test died before
+                    # t.join() and its writer threads ran on as orphans,
+                    # overwriting install_report.json under later tests.
+                    denied += 1
         for t in threads:
             t.join()
         self.assertEqual(errors, [])   # 旧实现：必现 FileNotFoundError
         self.assertEqual(torn, 0)      # 读者任何时刻都读到完整 JSON
+        if not sys.platform.startswith("win"):
+            # POSIX rename(2) has no such window — a denial there is a real bug
+            self.assertEqual(denied, 0)
         # 最终文件完整、且没留下唯一名 tmp 残骸
         json.loads(install_report.REPORT_PATH.read_text(encoding="utf-8"))
         leftovers = [p for p in install_report.REPORT_PATH.parent.iterdir()

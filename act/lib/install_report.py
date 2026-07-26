@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from act import __version__
-from act.lib import config
+from act.lib import config, platform
 
 REPORT_PATH: Path = config.STATE_DIR / "install_report.json"
 
@@ -97,7 +97,7 @@ def write_report(
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
-        os.replace(tmp, target)
+        platform.atomic_replace(tmp, target)
     finally:
         try:
             os.unlink(tmp)  # 成功时 tmp 已被 rename 走；这里只清失败残骸

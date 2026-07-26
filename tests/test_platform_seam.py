@@ -171,5 +171,79 @@ class WindowsNotifyTestCase(unittest.TestCase):
             "t", "b", runner=_FakeRunner(returncode=1)))
 
 
+class _FlakyReplace:
+    """os.replace stand-in: raises `exc` for the first `fail_times` calls."""
+
+    def __init__(self, fail_times, exc=None):
+        self.calls = []
+        self.fail_times = fail_times
+        self.exc = exc or PermissionError(13, "Permission denied")
+
+    def __call__(self, src, dst):
+        self.calls.append((src, dst))
+        if len(self.calls) <= self.fail_times:
+            raise self.exc
+
+
+class AtomicReplaceTestCase(unittest.TestCase):
+    """The commit step of every .tmp + rename write in the tree.
+
+    Windows MoveFileEx needs DELETE access to the destination, so it raises
+    PermissionError whenever anything else holds it open (a second writer, a
+    reader, an antivirus). POSIX rename(2) has no such window. backoff=0
+    keeps these instant — the sleep schedule is not what is under test.
+    """
+
+    def _win(self):
+        p = mock.patch("sys.platform", "win32")
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_windows_retries_the_sharing_race_then_succeeds(self):
+        self._win()
+        fake = _FlakyReplace(fail_times=4)
+        with mock.patch("os.replace", fake):
+            platform.atomic_replace("a.tmp", "a.json", backoff=0)
+        self.assertEqual(len(fake.calls), 5)          # 4 denials, 5th wins
+        self.assertEqual(fake.calls[-1], ("a.tmp", "a.json"))
+
+    def test_windows_reraises_unchanged_once_the_budget_is_spent(self):
+        # an atomic write that quietly gave up would be silent data loss
+        self._win()
+        boom = PermissionError(13, "Permission denied")
+        fake = _FlakyReplace(fail_times=99, exc=boom)
+        with mock.patch("os.replace", fake):
+            with self.assertRaises(PermissionError) as caught:
+                platform.atomic_replace("a.tmp", "a.json", attempts=6, backoff=0)
+        self.assertIs(caught.exception, boom)         # not wrapped, not masked
+        self.assertEqual(len(fake.calls), 6)
+
+    def test_only_the_sharing_race_is_retried(self):
+        # a missing tmp is a real bug, not a race — surface it immediately
+        self._win()
+        fake = _FlakyReplace(fail_times=99, exc=FileNotFoundError(2, "nope"))
+        with mock.patch("os.replace", fake):
+            with self.assertRaises(FileNotFoundError):
+                platform.atomic_replace("a.tmp", "a.json", backoff=0)
+        self.assertEqual(len(fake.calls), 1)
+
+    def test_posix_never_retries(self):
+        # EACCES from rename(2) is a real permission problem no retry fixes;
+        # POSIX behavior must stay byte-identical to the plain os.replace call
+        with mock.patch("sys.platform", "linux"):
+            fake = _FlakyReplace(fail_times=1)
+            with mock.patch("os.replace", fake):
+                with self.assertRaises(PermissionError):
+                    platform.atomic_replace("a.tmp", "a.json", backoff=0)
+            self.assertEqual(len(fake.calls), 1)
+
+    def test_posix_happy_path_is_a_single_plain_replace(self):
+        with mock.patch("sys.platform", "darwin"):
+            fake = _FlakyReplace(fail_times=0)
+            with mock.patch("os.replace", fake):
+                platform.atomic_replace("a.tmp", "a.json")
+            self.assertEqual(fake.calls, [("a.tmp", "a.json")])
+
+
 if __name__ == "__main__":
     unittest.main()

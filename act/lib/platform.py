@@ -1,26 +1,33 @@
 """OS seam — the generic OS-specific effects behind one thin choke point.
 
-Exactly three concerns in the python tree are generic enough to port (the
-full audit lives in docs/PORTING.md): firing a user notification, opening a
-path with the system file handler, and listing the user's background
-services. The darwin implementations delegate to the exact commands this
-codebase always ran (osascript / open / launchctl); linux gets the cheap
-honest equivalent where one exists (notify-send, xdg-open) and a truthful
-empty result where none does yet; windows uses the OS that is always present
-(PowerShell toast, schtasks, os.startfile) with no pip dependency.
+Four concerns in the python tree are generic enough to port (the full audit
+lives in docs/PORTING.md): firing a user notification, opening a path with
+the system file handler, listing the user's background services, and the
+final rename of an atomic write. The darwin implementations delegate to the
+exact commands this codebase always ran (osascript / open / launchctl);
+linux gets the cheap honest equivalent where one exists (notify-send,
+xdg-open) and a truthful empty result where none does yet; windows uses the
+OS that is always present (PowerShell toast, schtasks, os.startfile) with no
+pip dependency.
 
 NOT here on purpose:
   - anything already portable: claude / git / gh subprocess calls.
 
-Every function is best-effort and NEVER raises — a failed notification or
-reveal must not break the daemon loop (the posture act/lib/notify.py always
-had). ``runner`` is the injectable subprocess runner used by tests.
+The three *effect* functions are best-effort and NEVER raise — a failed
+notification or reveal must not break the daemon loop (the posture
+act/lib/notify.py always had). ``runner`` is the injectable subprocess runner
+used by tests.
+
+``atomic_replace`` is the deliberate exception: it is the commit step of a
+durable write, so a swallowed failure would mean silent data loss. It
+retries the Windows-only sharing race and otherwise re-raises unchanged.
 """
 from __future__ import annotations
 
 import os
 import subprocess
 import sys
+import time
 from typing import Callable, List, Optional
 
 Runner = Callable[[List[str], float], "subprocess.CompletedProcess"]
@@ -48,6 +55,22 @@ _WINDOWS_TOAST_PS = (
 )
 
 
+# Windows sharing-race retry budget for atomic_replace: first retry immediate,
+# then linear backoff, 2ms * (1..28) ≈ 0.81s of total patience before giving
+# up loudly. The contention window is microseconds, so an uncontended call
+# retries zero times.
+#
+# The budget is measured, not guessed. Under the deliberately pathological
+# tests/test_install_report.py::ConcurrentWriteTestCase — 3 writer threads,
+# 75 replaces of a 20KB payload, against a reader looping with no sleep at all
+# (~1800 reads/sec, so the destination is open almost continuously) — the
+# worst single call needed 15 attempts and the distribution peaked at 7-9.
+# 30 leaves 2x headroom over a load no real caller produces: production
+# readers (act.doctor, the web dashboard) poll on a human timescale.
+_REPLACE_ATTEMPTS = 30
+_REPLACE_BACKOFF_S = 0.002
+
+
 def is_darwin() -> bool:
     return sys.platform == "darwin"
 
@@ -58,6 +81,44 @@ def is_windows() -> bool:
 
 def _run(argv: List[str], timeout: float) -> subprocess.CompletedProcess:
     return subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+
+
+def atomic_replace(src, dst, attempts: int = _REPLACE_ATTEMPTS,
+                   backoff: float = _REPLACE_BACKOFF_S) -> None:
+    """The commit step of a ``.tmp`` + rename atomic write. Raises on failure.
+
+    POSIX ``rename(2)`` over an existing destination always succeeds, so every
+    atomic writer in this tree was written assuming ``os.replace`` cannot lose
+    a race. On Windows it can: ``MoveFileEx`` needs DELETE access to ``dst``,
+    and CPython's ``open()`` does not pass ``FILE_SHARE_DELETE``, so the call
+    raises PermissionError (ERROR_ACCESS_DENIED / ERROR_SHARING_VIOLATION)
+    whenever anything else holds the destination open — a second writer
+    mid-replace, a reader that happened to be mid-``read_text``, or Windows
+    Defender scanning the file that was just written. Confirmed by
+    tests/test_install_report.py::ConcurrentWriteTestCase, where all three
+    writer threads died with PermissionError before this retry existed.
+
+    The window is microseconds, so a bounded retry closes it. Only
+    PermissionError is retried, and the last one is re-raised UNCHANGED — an
+    atomic write that silently gave up would be worse than a crash, so this
+    is the one function in this module that is allowed to raise.
+
+    On POSIX this is a straight ``os.replace``: EACCES there is a real
+    permission problem no amount of retrying fixes, so the loop is skipped
+    and behavior stays byte-identical to before.
+    """
+    if not is_windows():
+        os.replace(src, dst)
+        return
+    for i in range(attempts):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if i == attempts - 1:
+                raise
+            if i:                     # first retry is immediate: the usual
+                time.sleep(backoff * i)   # window is microseconds long
 
 
 def notify_user(title: str, body: str, subtitle: Optional[str] = None,
