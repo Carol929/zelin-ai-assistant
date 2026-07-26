@@ -121,11 +121,24 @@ def _installed_actd_path_env() -> Optional[str]:
 
     darwin: ~/Library/LaunchAgents/<label>.plist (<key>PATH</key>).
     linux:  ~/.config/systemd/user/zelin-actd.service (Environment=PATH=).
-    windows: None — the task's PATH is embedded in a `powershell -Command`
-    action, not a readable env stanza; the daemon-claude check degrades to a
-    plain PATH probe there (the login-shell comparison is macOS/Linux-only)."""
+    windows: `schtasks /query /xml` on the installed actd task. The PATH is not
+    an env stanza there — it lives inside the `powershell -Command` action as a
+    `$env:PATH='<dir>;'+$env:PATH` prepend — but it IS readable, so the guard
+    works on Windows too. docs/WINDOWS.md calls this PATH prepend the #3 port
+    risk; leaving it unverifiable there meant the one check that would catch it
+    reported "actd scheduled task not installed" on a box where actd was
+    running fine, directly contradicting the actd check one line below."""
     if platform.is_windows():
-        return None
+        rc, out = _run(["schtasks", "/query", "/tn", ACTD_TASK, "/xml"])
+        if rc != 0 or not out:
+            return None
+        m = re.search(r"\$env:PATH\s*=\s*'([^']*)'\s*\+\s*\$env:PATH", out)
+        if not m:
+            return None
+        # the action prepends to the inherited PATH, so the effective search
+        # order is exactly this: rendered prefix first, then whatever the
+        # session already had.
+        return m.group(1).rstrip(os.pathsep) + os.pathsep + os.environ.get("PATH", "")
     if platform.is_darwin():
         plist = Path.home() / "Library" / "LaunchAgents" / (ACTD_LABEL + ".plist")
         try:
@@ -150,7 +163,14 @@ def _installed_actd_path_env() -> Optional[str]:
 
 def _login_shell_claude() -> Optional[str]:
     """The claude the USER'S login shell resolves (same probe install.sh uses).
-    None when the shell probe fails or finds nothing."""
+    None when the shell probe fails or finds nothing.
+
+    Windows has no `$SHELL -lc`; the equivalent question is "what does claude
+    resolve to in the user's own environment", which is plain PATH lookup.
+    Without this the daemon-vs-user comparison silently never ran there — the
+    exact two-installs bug this check exists to catch."""
+    if platform.is_windows():
+        return shutil.which("claude")
     shell = os.environ.get("SHELL") or "/bin/zsh"
     rc, out = _run([shell, "-lc", "command -v claude"], timeout=15)
     if rc != 0 or not out.strip():
