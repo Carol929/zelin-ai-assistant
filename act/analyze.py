@@ -208,7 +208,7 @@ def _default_runner(prompt: str) -> subprocess.CompletedProcess:
             "--allowedTools", _EXPAND_ALLOWED_TOOLS,
         ],
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         timeout=420,  # agent may make multiple tool round-trips
         env=_runner_env(),
     )

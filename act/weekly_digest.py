@@ -172,7 +172,7 @@ def _run_claude(prompt: str, runner=None) -> str:
     proc = subprocess.run(
         [_claude_bin(), "-p", "--output-format", "text", prompt],
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         timeout=420,  # a week of notes can be dense
         env=_runner_env(),
     )

@@ -112,7 +112,7 @@ def _default_runner(prompt: str) -> subprocess.CompletedProcess:
             "--allowedTools", _MCP_ALLOWED_TOOLS,
         ],
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         timeout=TIMEOUT_S,
         env=_runner_env(),
     )

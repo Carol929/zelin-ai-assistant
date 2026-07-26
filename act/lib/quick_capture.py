@@ -234,7 +234,7 @@ def _default_extractor(prompt: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["claude", "-p", "--output-format", "text", prompt],
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         timeout=300,
         env=_runner_env(),
     )

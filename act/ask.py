@@ -286,7 +286,7 @@ def _default_runner(prompt: str) -> subprocess.CompletedProcess:
         # No tools: a pure answer over the pre-gathered bundle (§27).
         [_claude_bin(), "-p", prompt, "--output-format", "text"],
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         timeout=ASK_TIMEOUT,
         env=_runner_env(),
     )

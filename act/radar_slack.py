@@ -302,7 +302,7 @@ def _default_extractor(prompt: str) -> subprocess.CompletedProcess:
         ["claude", "-p", "--output-format", "text"],
         input=prompt,
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         timeout=180,
         env=_runner_env(),
     )
@@ -421,7 +421,7 @@ def _default_mcp_runner(prompt: str) -> subprocess.CompletedProcess:
             "--allowedTools", _MCP_ALLOWED_TOOLS,
         ],
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         timeout=300,
         env=_runner_env(),
     )
@@ -472,7 +472,7 @@ def _probe_slack_mcp() -> bool:
         from act.radar import _claude_bin   # cron/launchd PATH 兜底（radar.py 事故注）
         proc = subprocess.run(
             [_claude_bin(), "mcp", "list"],
-            capture_output=True, text=True, timeout=30, env=_runner_env(),
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, env=_runner_env(),
         )
         if getattr(proc, "returncode", 1) != 0:
             return False

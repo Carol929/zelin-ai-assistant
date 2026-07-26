@@ -80,7 +80,7 @@ def is_windows() -> bool:
 
 
 def _run(argv: List[str], timeout: float) -> subprocess.CompletedProcess:
-    return subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+    return subprocess.run(argv, capture_output=True, text=True, errors="replace", timeout=timeout)
 
 
 def atomic_replace(src, dst, attempts: int = _REPLACE_ATTEMPTS,

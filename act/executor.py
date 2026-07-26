@@ -62,7 +62,7 @@ def _git(target: Path, *args: str, timeout: int = 30) -> subprocess.CompletedPro
         ["git", *args],
         cwd=str(target),
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         timeout=timeout,
     )
 
@@ -136,7 +136,7 @@ def ensure_repo(target: Path, cfg: config.Config) -> None:
                  "--private", "--source", str(target), "--remote", "origin"],
                 cwd=str(target),
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 timeout=120,
             )
         except (OSError, subprocess.SubprocessError):
@@ -488,7 +488,7 @@ def _default_runner(prompt: str, cwd: Path, name: Optional[str] = None,
         cmd,
         cwd=str(cwd),
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         timeout=120,
         env=_runner_env(),
     )
@@ -537,7 +537,7 @@ def _newest_session_for_cwd(cwd: str,
     try:
         proc = subprocess.run(
             [_claude_bin(), "agents", "--json", "--all"],
-            capture_output=True, text=True, timeout=30,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
         )
         data = json.loads(proc.stdout) if proc.stdout.strip() else []
     except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
@@ -807,7 +807,7 @@ def resume(
                 _bg_base_cmd(cfg) + ["--name", session_name(req), "--resume", str(sid)],
                 cwd=str(target),
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 timeout=120,
                 env=_runner_env(),
             )
@@ -1272,7 +1272,7 @@ def _agent_info(sid: str) -> dict:
     try:
         proc = subprocess.run(
             [_claude_bin(), "agents", "--json", "--all"],
-            capture_output=True, text=True, timeout=30,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
         )
         data = json.loads(proc.stdout) if proc.stdout.strip() else []
     except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
@@ -1307,7 +1307,7 @@ def stop_session(session_id: str, info: Optional[dict] = None) -> bool:
         return False
     short = str(session_id).split("-")[0]
     subprocess.run([_claude_bin(), "stop", short],
-                   capture_output=True, text=True, timeout=30)
+                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     time.sleep(2)
     return True
 
@@ -1403,7 +1403,7 @@ def rework(
                                      "--resume", str(sid), sanitize.scrub(p)[0]],
                 cwd=str(target),
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 timeout=120,
                 env=_runner_env(),
             )
@@ -1525,7 +1525,7 @@ def answer(
                                      "--resume", str(sid), sanitize.scrub(p)[0]],
                 cwd=str(target),
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 timeout=120,
                 env=_runner_env(),
             )
@@ -1656,7 +1656,7 @@ def brief(
                                      "--resume", str(sid), sanitize.scrub(p)[0]],
                 cwd=str(target),
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 timeout=120,
                 env=_runner_env(),
             )
