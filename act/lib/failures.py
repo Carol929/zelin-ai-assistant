@@ -54,6 +54,17 @@ FAILURES: dict = {
         "plain_en": "This Mac has more than one claude CLI and the background service is using an outdated copy — update or remove the old one, then re-run the installer",
         "action_id": "open_deps",
     },
+    # One-time, per-machine, INTERACTIVE step that a daemon session can never
+    # perform: `claude --dangerously-skip-permissions` prints a disclaimer and
+    # waits for a keypress. Until it is accepted, every `--bg` dispatch dies
+    # instantly. Seen on a fresh Windows box: 49 consecutive failed attempts,
+    # the card parked in 运行中 the whole time, act.doctor still reporting
+    # "pipeline looks healthy".
+    "claude_bypass_disclaimer": {
+        "plain_zh": "claude 的免责声明还没接受过——在终端里跑一次 `claude --dangerously-skip-permissions` 并确认，后台派发才能启动",
+        "plain_en": "The claude bypass-permissions disclaimer has never been accepted on this machine — run `claude --dangerously-skip-permissions` once in a terminal and confirm, then background dispatch can start",
+        "action_id": "open_deps",
+    },
     "claude_auth_failed": {
         "plain_zh": "AI 的 API key 无效或过期——去设置页重新粘贴一个",
         "plain_en": "The AI API key is invalid or expired — re-paste one in Settings",
@@ -139,6 +150,13 @@ _RULES: list = [
         r"claude.{0,40}(command not found|no such file)|"
         r"(command not found|no such file or directory).{0,20}claude|"
         r"\[Errno 2\].*claude", re.IGNORECASE | re.DOTALL)),
+    # the disclaimer gate, NOT a version problem: ranked before
+    # claude_cli_outdated because that rule's "--bg" signature would otherwise
+    # swallow this and send the user off updating a perfectly current CLI.
+    ("claude_bypass_disclaimer", re.compile(
+        r"bypass ?permissions.{0,40}disclaimer|"
+        r"disclaimer.{0,40}(--)?dangerously-skip-permissions|"
+        r"requires accepting the disclaimer", re.IGNORECASE | re.DOTALL)),
     # version-mismatch signatures only: the exact flags/subcommands dispatch
     # relies on (--bg/--name/--resume, `claude agents`) rejected as unknown.
     # A generic "unknown option" must NOT match — could be the task's own text.

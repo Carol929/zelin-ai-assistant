@@ -77,6 +77,9 @@ enum FailureCatalog {
         case "claude_cli_outdated":
             return L("这台机器上有多个 claude 命令，后台服务在用过旧的那个——更新或删掉旧版，再重跑一次安装",
                      "This Mac has more than one claude CLI and the background service is using an outdated copy — update or remove the old one, then re-run the installer")
+        case "claude_bypass_disclaimer":
+            return L("claude 的免责声明还没接受过——在终端里跑一次 `claude --dangerously-skip-permissions` 并确认，后台派发才能启动",
+                     "The claude bypass-permissions disclaimer has never been accepted on this machine — run `claude --dangerously-skip-permissions` once in a terminal and confirm, then background dispatch can start")
         case "claude_auth_failed":
             return L("AI 的 API key 无效或过期——去设置页重新粘贴一个",
                      "The AI API key is invalid or expired — re-paste one in Settings")
@@ -127,7 +130,7 @@ enum FailureCatalog {
     static func actionLabel(_ id: String?) -> String? {
         switch id ?? "" {
         case "claude_cli_missing", "node_missing": return L("安装页", "Install page")
-        case "claude_cli_outdated": return L("去诊断", "Open diagnostics")
+        case "claude_cli_outdated", "claude_bypass_disclaimer": return L("去诊断", "Open diagnostics")
         case "claude_auth_failed": return L("去设置", "Open Settings")
         case "engine_dead": return L("去录制页", "Open Recording")
         case "engine_npm_download": return L("看进度", "View progress")
@@ -174,9 +177,12 @@ enum FailureCatalog {
             RecordingController.openScreenRecordingSettings()
         case "agent_unloaded", "dashboard_stale":
             PipelineRepair.shared.restartActd()
-        case "claude_cli_outdated":
+        case "claude_cli_outdated", "claude_bypass_disclaimer":
             // the doctor row on the diagnostics page names the two binaries
-            // and the fix — deep-link there (same rationale as cron_missing)
+            // and the fix — deep-link there (same rationale as cron_missing).
+            // claude_bypass_disclaimer rides along: its fix is also a one-off
+            // command the user runs in a terminal, so the diagnostics row (which
+            // prints it verbatim) is the right destination.
             MainNav.shared.section = .deps
             app?.openMainWindow(nil)
         case "cron_missing":
