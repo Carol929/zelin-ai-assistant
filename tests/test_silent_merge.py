@@ -156,13 +156,13 @@ class CliMainTestCase(unittest.TestCase):
         with mock.patch.object(silent_merge, "JUDGE_RUNNER",
                                _runner('{"same_thing": true, "brief": "无新增信息"}')):
             silent_merge._main(sid)
-        job = json.loads(silent_merge._job_path(sid).read_text())
+        job = json.loads(silent_merge._job_path(sid).read_text(encoding="utf-8"))
         self.assertEqual(job["status"], "judged")
         # the judge itself touched no cards
         self.assertEqual(registry.load("R-002").status, State.CARD_SENT.value)
         # actd's pass executes it
         self.assertEqual(silent_merge.consume_judged(), 1)
-        job = json.loads(silent_merge._job_path(sid).read_text())
+        job = json.loads(silent_merge._job_path(sid).read_text(encoding="utf-8"))
         self.assertEqual(job["status"], "done")
         self.assertEqual(job["verdict"], "merged")
         self.assertEqual(registry.load("R-002").status, State.TRASHED.value)
@@ -175,7 +175,7 @@ class CliMainTestCase(unittest.TestCase):
         with mock.patch.object(silent_merge, "JUDGE_RUNNER",
                                _runner('{"same_thing": false, "brief": "两件事"}')):
             silent_merge._main(sid)
-        job = json.loads(silent_merge._job_path(sid).read_text())
+        job = json.loads(silent_merge._job_path(sid).read_text(encoding="utf-8"))
         self.assertEqual(job["verdict"], "separate")
         self.assertEqual(registry.load("R-002").status, State.CARD_SENT.value)
         self.assertNotIn("静默并入", registry.load("R-001").notes or "")
@@ -188,7 +188,7 @@ class CliMainTestCase(unittest.TestCase):
             raise OSError("no claude")
         with mock.patch.object(silent_merge, "JUDGE_RUNNER", boom):
             silent_merge._main(sid)
-        job = json.loads(silent_merge._job_path(sid).read_text())
+        job = json.loads(silent_merge._job_path(sid).read_text(encoding="utf-8"))
         self.assertEqual(job["status"], "failed")
         self.assertEqual(registry.load("R-002").status, State.CARD_SENT.value)
 
@@ -205,7 +205,7 @@ class CliMainTestCase(unittest.TestCase):
         r2.set_status(State.EXECUTING)
         registry.save(r2)
         self.assertEqual(silent_merge.consume_judged(), 0)
-        job = json.loads(silent_merge._job_path(sid).read_text())
+        job = json.loads(silent_merge._job_path(sid).read_text(encoding="utf-8"))
         self.assertEqual(job["verdict"], "skipped")
         self.assertEqual(registry.load("R-002").status, State.EXECUTING.value)
 
@@ -218,7 +218,7 @@ class CliMainTestCase(unittest.TestCase):
         with mock.patch.object(silent_merge, "JUDGE_RUNNER",
                                _runner('{"same_thing": "false", "brief": "两件事"}')):
             silent_merge._main(sid)
-        job = json.loads(silent_merge._job_path(sid).read_text())
+        job = json.loads(silent_merge._job_path(sid).read_text(encoding="utf-8"))
         self.assertEqual(job["verdict"], "separate")
         self.assertEqual(registry.load("R-002").status, State.CARD_SENT.value)
 
@@ -245,7 +245,7 @@ class SweepTestCase(unittest.TestCase):
         # 25 minutes later the pending check is failed…
         later = dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=25)
         silent_merge.sweep(now=later)
-        job = json.loads(silent_merge._job_path(sid).read_text())
+        job = json.loads(silent_merge._job_path(sid).read_text(encoding="utf-8"))
         self.assertEqual(job["status"], "failed")
         # …and 25 hours after finishing, the file is purged
         much_later = later + dt.timedelta(hours=25)

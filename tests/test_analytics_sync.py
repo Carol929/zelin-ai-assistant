@@ -93,7 +93,7 @@ class AnalyticsSyncTestCase(unittest.TestCase):
         self.assertEqual(row["props"]["req"], "R-001")  # full original record
         self.assertTrue(row["device_id"])  # stable per-install id
         self.assertEqual(row["device_id"],
-                         sync.DEVICE_ID_PATH.read_text().strip())
+                         sync.DEVICE_ID_PATH.read_text(encoding="utf-8").strip())
 
         # second run re-uploads nothing — only run 1's own telemetry_sync
         # event (appended after the cursor was saved) is new

@@ -347,7 +347,7 @@ class LogFirstTestCase(unittest.TestCase):
         if not analytics.EVENTS_PATH.exists():
             return []
         return [json.loads(ln) for ln in
-                analytics.EVENTS_PATH.read_text().splitlines() if ln.strip()]
+                analytics.EVENTS_PATH.read_text(encoding="utf-8").splitlines() if ln.strip()]
 
     def test_fires_once_and_marks(self):
         analytics.log_first("milestone_first_card", req="R-1")
