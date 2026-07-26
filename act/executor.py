@@ -30,7 +30,7 @@ import time
 from pathlib import Path
 from typing import Callable, Optional
 
-from act.lib import analytics, config, failures, notify, sanitize
+from act.lib import analytics, config, failures, notify, platform, sanitize
 from act.lib.registry import Requirement, State, load, save
 
 MEMORY_HEAD_LINES = 60
@@ -1100,6 +1100,29 @@ def _extract_card_title(lines: list[str]) -> tuple[Optional[str], list[str]]:
     return title, kept
 
 
+# A Windows absolute path: "C:\...", "C:/..." or a "\\server\share\..." UNC.
+_WIN_ABS_RE = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/])")
+
+
+def _is_abs_deliverable(s: str) -> bool:
+    """Is ``s`` an absolute path for §15 delivery purposes?
+
+    POSIX keeps the original rule verbatim — a leading ``/`` — so behavior on
+    macOS/Linux is byte-identical. Windows additionally accepts the shapes an
+    agent actually writes there (``C:\\...``, ``C:/...``, UNC), which the old
+    ``startswith("/")`` test could never match: §15 html deliveries were
+    therefore NEVER hydrated on Windows, and the card showed a bare file path
+    where 复制成稿 should have produced the document.
+
+    ``os.path.isabs`` is deliberately NOT used. On Python 3.13+ ntpath.isabs
+    ("/x/y.html") is False, so switching to it would break the POSIX-shaped
+    path the §15 prompt can still produce on a Windows box.
+    """
+    if s.startswith("/"):
+        return True
+    return platform.is_windows() and bool(_WIN_ABS_RE.match(s))
+
+
 def _lone_html_path(draft: str) -> Optional[Path]:
     """The single absolute ``*.html`` path a draft references, else None.
 
@@ -1110,7 +1133,7 @@ def _lone_html_path(draft: str) -> Optional[Path]:
     hits: list[str] = []
     for ln in draft.splitlines():
         s = ln.strip().strip("`")  # tolerate backtick-quoted paths
-        if s.startswith("/") and s.lower().endswith(".html"):
+        if _is_abs_deliverable(s) and s.lower().endswith(".html"):
             hits.append(s)
     return Path(hits[0]) if len(hits) == 1 else None
 
