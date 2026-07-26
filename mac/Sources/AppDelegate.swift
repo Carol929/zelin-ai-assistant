@@ -887,14 +887,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // CONTRACT §29 明示条款：内容（建议全文 + 所选卡片标题快照）会上传给
         // 维护者，且不受「产品改进计划」开关/首启 consent 限制——入口文案必须
         // 把这一点讲清楚，不得暗示是本地闭环。
+        // allowEmpty: 只贴图不打字也是合法提交（answer 弹窗同款）——只有
+        // 「取消」或真正一无所有才作罢，图不再被静默丢弃。
         guard let text = promptText(
             title: title,
             info: L("说说哪里不对 / 可以更好。发送后，建议全文与所选卡片的标题快照会上传给维护者用于改进产品（即使你关闭了匿名统计）——请勿包含敏感信息。粘贴的图片只保存在本机，不会上传。",
                     "What's off / could be better. On send, your feedback text and the selected cards' title snapshots are uploaded to the maintainer to improve the product (even with anonymous stats off) — avoid sensitive details. Pasted images stay on this Mac and are never uploaded."),
             placeholder: L("建议内容…", "Your feedback…"),
-            images: images),
-            !text.isEmpty
-        else { return false }
+            allowEmpty: true,
+            images: images)
+        else { return false }                                // cancelled
+        if text.isEmpty && images.isEmpty { return false }   // truly nothing
         return submitFeedback(ids: ids, text: text, images: images.images)
     }
 
@@ -913,7 +916,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let paths = PastedImages.savePNGs(
             images, toDir: AppPaths.stateRoot + "/state/feedback/attachments")
         if !paths.isEmpty { dict["images"] = paths }
-        guard writeInboxFile(dict) else { return false }
+        guard writeInboxFile(dict) else {
+            // the action never landed — a retry saves a fresh uuid batch, so
+            // this one would be a permanent orphan
+            PastedImages.deleteFiles(paths)
+            return false
+        }
         Analytics.firstReach("feedback")
         Analytics.log("feedback_submit", fields: ["ids": ids.count])
         store.noteFeedbackRecorded()
@@ -932,7 +940,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let ts = ISO8601DateFormatter().string(from: Date())
         let dict: [String: Any] = ["id": id, "action": "answer_input",
                                    "text": text, "ts": ts]
-        guard writeInboxFile(dict) else { return false }
+        guard writeInboxFile(dict) else {
+            // the answer never landed — clean up ITS just-saved PNGs (paths
+            // recovered from the 附图 lines; only files under our attachments
+            // dir, so a hand-typed line can never delete elsewhere)
+            let dir = AppPaths.stateRoot + "/state/attachments/"
+            PastedImages.deleteFiles(
+                PastedImages.answerAttachmentPaths(in: text)
+                    .filter { $0.hasPrefix(dir) })
+            return false
+        }
         Analytics.firstReach("answer_input")
         Analytics.log("card_action", fields: ["action": "answer_input", "req": id,
                                               "chars": text.count])
@@ -1095,13 +1112,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             return ok
         }
         let fm = FileManager.default
+        // outside the do: the catch must clean up the batch already on disk
+        var paths: [String] = []
         do {
             try fm.createDirectory(atPath: AppPaths.inboxDir,
                                    withIntermediateDirectories: true)
             let ts = ISO8601DateFormatter().string(from: Date())
             var dict: [String: Any] = ["action": "capture", "text": text, "ts": ts]
             if directRun { dict["mode"] = "run" }
-            let paths = PastedImages.savePNGs(
+            paths = PastedImages.savePNGs(
                 images, toDir: AppPaths.stateRoot + "/state/attachments")
             if !paths.isEmpty { dict["images"] = paths }
             let data = try JSONSerialization.data(withJSONObject: dict,
@@ -1120,7 +1139,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             Analytics.log("capture_submit", fields: fields)
         } catch {
             // wave 2: surface the IO failure — the caller keeps the input and
-            // shows 提交失败 (bucket A's non-command false branch).
+            // shows 提交失败 (bucket A's non-command false branch). The PNGs
+            // of THIS batch never got referenced — remove them (a retry
+            // writes a fresh uuid batch).
+            PastedImages.deleteFiles(paths)
             NSLog("capture write failed: \(error.localizedDescription)")
             return false
         }
