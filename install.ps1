@@ -52,18 +52,6 @@ function Write-Err2 { param($m) Write-Host "  [ERR ] $m" -ForegroundColor Red }
 # interpreter without PyYAML, killed the installer outright at that line instead
 # of taking the "attempt install" branch written right below it. Every native
 # call in this script goes through here; only cmdlets keep the Stop behavior.
-# Registering a scheduled task writes to the Task Scheduler store, which the
-# Users group cannot write on a default Windows install — every
-# Register-ScheduledTask then fails with a bare "Access is denied.", in the
-# root folder just as much as in \ZelinAIAssistant\. Steps 1-3 are useful
-# unelevated, so this is a check, not a gate: the script does the whole config
-# side and tells you exactly how to re-run for the service wiring.
-function Test-Admin {
-    $id = [Security.Principal.WindowsIdentity]::GetCurrent()
-    return ([Security.Principal.WindowsPrincipal]$id).IsInRole(
-        [Security.Principal.WindowsBuiltInRole]::Administrator)
-}
-
 # -Quiet swallows the child's output (probes); without it the output flows to
 # the console, which is what act.doctor's diagnostics need.
 function Invoke-Native {
@@ -246,9 +234,14 @@ Push-Location $RepoRoot
 # act.lib.taskscheduler is the single source of truth for the @TOKEN@
 # substitution (unit-tested in CI), so there is no drift between "what install
 # registers" and "what CI validated".
+# The tasks belong to THIS account: a LogonTrigger with no UserId means "any
+# user logs on", which is an all-users task and needs Administrator to
+# register. With it, a normal user installs the whole set with no UAC at all.
+$TaskUser = "$env:USERDOMAIN\$env:USERNAME"
 $rendered = Invoke-Native $RuntimePy @('-m', 'act.lib.taskscheduler',
     '--python', $RuntimePy, '--repo-root', $RepoRoot,
-    '--claude-bin-dir', $ClaudeBinDir, '--out', $Staging) -Quiet
+    '--claude-bin-dir', $ClaudeBinDir, '--user-id', $TaskUser,
+    '--out', $Staging) -Quiet
 Pop-Location
 if ($rendered -ne 0) {
     Write-Err2 'failed to render Task Scheduler XML (python -m act.lib.taskscheduler)'
@@ -258,31 +251,14 @@ Write-Ok "rendered task XML into $Staging"
 
 $ResidentLeaves = @('actd', 'webui')
 $RegisterFailed = 0
-$IsAdmin = Test-Admin
-if (-not $IsAdmin) {
-    Write-Warn2 'not running as Administrator - Task Scheduler registration needs it'
-    Write-Info  'everything above (config, secrets, state) IS done; only the'
-    Write-Info  'background services are missing. Re-run from an elevated shell:'
-    Write-Info  "    Start-Process powershell -Verb RunAs -ArgumentList '-ExecutionPolicy','Bypass','-File','$RepoRoot\install.ps1'"
-    Write-Info  'or start the two resident pieces by hand in this session (no admin,'
-    Write-Info  'but they stop when you log out):'
-    Write-Info  "    `$env:AIASSISTANT_HOME='$RepoRoot'; & '$RuntimePy' -m act.actd"
-    Write-Info  "    `$env:AIASSISTANT_HOME='$RepoRoot'; & '$RuntimePy' -m act.webui"
-    $RegisterFailed = -1
-}
-foreach ($xml in ($(if ($IsAdmin) { Get-ChildItem -Path $Staging -Filter '*.xml' | Sort-Object Name } else { @() }))) {
+foreach ($xml in (Get-ChildItem -Path $Staging -Filter '*.xml' | Sort-Object Name)) {
     $leaf = $xml.BaseName -replace '^zelin-', ''
     try {
-        $xmlText = Get-Content -Raw -Path $xml.FullName -Encoding UTF8
-        # Register-ScheduledTask -Xml takes a .NET string, which is UTF-16 in
-        # memory. MSXML compares that against the declaration and refuses a
-        # string that claims UTF-8, with "(1,40)::Error: cannot switch
-        # encoding" — col 40 is exactly where encoding="UTF-8" sits. Every
-        # task failed to register because of this. The templates stay honest
-        # UTF-8 files on disk; only this in-memory copy is re-declared.
-        $xmlText = $xmlText.TrimStart([char]0xFEFF, [char]0x200B).Trim()
-        $xmlText = [regex]::Replace($xmlText, '^<\?xml[^>]*\?>',
-                                    '<?xml version="1.0" encoding="UTF-16"?>')
+        # The renderer writes UTF-16 (Task Scheduler's own format) and the
+        # declaration inside says UTF-16 too, so the bytes, the declaration and
+        # the .NET string handed to the API all agree. Reading this as UTF8
+        # would produce mojibake and "The task XML is malformed."
+        $xmlText = (Get-Content -Raw -Path $xml.FullName -Encoding Unicode).TrimStart([char]0xFEFF)
         Register-ScheduledTask -Force -TaskName $leaf -TaskPath $TaskFolder -Xml $xmlText -ErrorAction Stop | Out-Null
         Write-Ok "registered $TaskFolder$leaf"
     } catch {
