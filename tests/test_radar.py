@@ -403,7 +403,15 @@ class FileHazardTestCase(RadarScanBase):
         self.assertIn(str(bad), radar._load_failed_queue())
 
     def test_dangling_symlink_is_filtered_not_fatal(self):
-        (self.raw / "dead.md").symlink_to(self.raw / "no-such-target.md")
+        try:
+            (self.raw / "dead.md").symlink_to(self.raw / "no-such-target.md")
+        except OSError as exc:
+            # Windows needs SeCreateSymbolicLinkPrivilege (admin, or Developer
+            # Mode) to create one at all -> WinError 1314. Skip on the boxes
+            # that cannot stage the fixture rather than skipping the whole
+            # platform: a Windows machine WITH the privilege still runs this,
+            # and dangling symlinks are exactly as fatal to scan() there.
+            self.skipTest(f"cannot create a symlink here: {exc}")
         self._note("good.md", "fine", BASE)
         summary = radar.scan(runner=lambda t: "[]")   # 旧代码在 sorted 的 stat 崩掉
         self.assertEqual(summary["files_scanned"], 1)

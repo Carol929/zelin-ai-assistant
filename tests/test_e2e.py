@@ -14,6 +14,7 @@ module import itself must NOT need cryptography; that is asserted too.
 Everything lives under the sandbox AIASSISTANT_HOME (tests/__init__.py).
 """
 import struct
+import sys
 import unittest
 
 from tests import TMP_HOME  # noqa: F401 - ensures the sandbox env is set first
@@ -202,6 +203,15 @@ class PairingKeyStorageTestCase(unittest.TestCase):
         self.assertEqual(epoch, 4)
         self.assertEqual(loaded, k)
 
+    @unittest.skipIf(
+        sys.platform.startswith("win"),
+        "NTFS has no POSIX mode bits: os.chmod(path, 0o600) is a no-op there "
+        "(only the read-only bit is expressible), so st_mode reads back 0o666 "
+        "and this assertion cannot hold. Same posture docs/WINDOWS.md already "
+        "records for the API key ('NTFS ACL; no POSIX 0600'). Worth noting "
+        "separately: state/pairings/ is not covered by install.ps1's icacls "
+        "lockdown of config\\secrets\\, so on Windows this key currently has "
+        "no confidentiality guard at all.")
     def test_pairing_file_is_0600(self):
         e2e.save_pairing(_DEV, 1, e2e.new_pairing_key())
         mode = e2e.pairing_key_path(_DEV).stat().st_mode & 0o777
