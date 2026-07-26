@@ -12,6 +12,7 @@ no env mutation, no module reload (an earlier version reloaded act.lib.config
 and leaked a dead HOME into every later test module in the suite).
 """
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -37,6 +38,14 @@ class ExampleCardNeverLoadsTestCase(unittest.TestCase):
             self.assertNotIn("R-000", ids)
 
 
+@unittest.skipIf(
+    sys.platform.startswith("win"),
+    "POSIX permission semantics: os.geteuid() does not exist on Windows, and "
+    "NTFS cannot express mode 0 — os.chmod(path, 0) only clears the read-only "
+    "bit, leaving the file fully readable, so the 'unreadable card' this test "
+    "needs cannot be staged with chmod. Reproducing it would take an icacls "
+    "ACL deny entry; the loader behavior itself (skip + log, rest survive) is "
+    "platform-independent and stays covered on macOS/Linux.")
 class UnreadableCardSkippedTestCase(unittest.TestCase):
     def test_permission_denied_file_skipped_rest_survive(self):
         if os.geteuid() == 0:
