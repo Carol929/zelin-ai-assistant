@@ -170,6 +170,61 @@ class MultiMessageHarvestTestCase(AuditHarvestBase):
 
 
 # --------------------------------------------------------------------------- #
+# 2b. absolute-path detection for §15 delivery lines (pure function)
+# --------------------------------------------------------------------------- #
+class LoneHtmlPathTestCase(unittest.TestCase):
+    """executor._lone_html_path — no transcript, no $HOME sandbox needed.
+
+    Pinned separately from the hydration tests above because the Windows half
+    was a real bug: the detector tested s.startswith("/"), which no Windows
+    absolute path satisfies, so §15 html deliveries were never hydrated there.
+    Platform is injected via sys.platform, so every case below runs on all
+    three CI runners.
+    """
+
+    def _on(self, plat, draft):
+        with mock.patch("sys.platform", plat):
+            return executor._lone_html_path(draft)
+
+    def test_posix_path_recognized_everywhere(self):
+        for plat in ("darwin", "linux", "win32"):
+            self.assertEqual(self._on(plat, "/vault/report.html"),
+                             Path("/vault/report.html"), msg=plat)
+
+    def test_windows_drive_path_recognized_on_windows(self):
+        for raw in (r"C:\Users\me\deliverables\r.html",
+                    "C:/Users/me/deliverables/r.html",
+                    r"\\server\share\r.html"):
+            self.assertEqual(self._on("win32", raw), Path(raw), msg=raw)
+
+    def test_windows_shapes_stay_inert_on_posix(self):
+        # macOS/Linux behavior must be byte-identical to before this fix
+        for raw in (r"C:\Users\me\r.html", r"\\server\share\r.html"):
+            self.assertIsNone(self._on("darwin", raw), msg=raw)
+
+    def test_backtick_quoted_windows_path(self):
+        self.assertEqual(self._on("win32", r"`C:\wt\deliverables\r.html`"),
+                         Path(r"C:\wt\deliverables\r.html"))
+
+    def test_relative_path_is_never_a_hit(self):
+        self.assertIsNone(self._on("win32", r"deliverables\r.html"))
+        self.assertIsNone(self._on("win32", "C:report.html"))  # drive-relative
+        self.assertIsNone(self._on("linux", "deliverables/r.html"))
+
+    def test_non_html_is_never_a_hit(self):
+        self.assertIsNone(self._on("win32", r"C:\wt\notes.md"))
+
+    def test_two_candidates_are_ambiguous_so_no_hydration(self):
+        draft = "C:\\wt\\a.html\nsome prose\nC:\\wt\\b.html"
+        self.assertIsNone(self._on("win32", draft))
+
+    def test_summary_lines_around_the_path_do_not_disqualify_it(self):
+        draft = r"C:\wt\deliverables\r.html" + "\n改了三处措辞\n结构不变"
+        self.assertEqual(self._on("win32", draft),
+                         Path(r"C:\wt\deliverables\r.html"))
+
+
+# --------------------------------------------------------------------------- #
 # 3. html-path hydration (§15 html output format)
 # --------------------------------------------------------------------------- #
 class HtmlPathHydrationTestCase(AuditHarvestBase):
