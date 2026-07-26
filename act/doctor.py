@@ -41,7 +41,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, List, Optional, Tuple
 
-from act.lib import config, failures, platform, secrets, taskscheduler
+from act.lib import config, failures, platform, registry, secrets, taskscheduler
 
 OK = "ok"
 WARN = "warn"
@@ -860,6 +860,61 @@ def _check_claude_auth(probes: Probes):
     ).with_failure(failures.classify(out) or "claude_auth_failed")
 
 
+
+# minimum failed attempts before we call it stuck rather than in-flight: the
+# poll loop retries with backoff, so one or two failures is normal churn.
+DISPATCH_STUCK_ATTEMPTS = 3
+
+
+def _check_dispatch(probes: Probes):
+    """Are approved cards actually reaching an agent?
+
+    doctor used to answer "pipeline looks healthy" on a box where EVERY
+    dispatch had failed 49 times in a row: the card sits in the running lane,
+    the daemon retries forever, and nothing here looked at the one place that
+    knows (execution.last_error in the registry).
+
+    Cheap and general on purpose -- it reads state the daemon already wrote,
+    makes no subprocess call, and catches any recurring dispatch failure, not
+    just the one that motivated it. The message comes from the failures
+    catalog when the error classifies, so a known cause reads as a fix rather
+    than as a raw CLI string.
+    """
+    try:
+        reqs = registry.load_all()
+    except Exception:  # noqa: BLE001 - a broken registry is another check's job
+        return CheckResult("dispatch", OK, _pick("跳过（读不到注册表）",
+                                                 "skipped (registry unreadable)"))
+    stuck = []
+    for r in reqs:
+        ex = getattr(r, "execution", None) or {}
+        if not isinstance(ex, dict):
+            continue
+        attempts = ex.get("dispatch_attempts") or 0
+        err = ex.get("last_error")
+        if err and isinstance(attempts, int) and attempts >= DISPATCH_STUCK_ATTEMPTS:
+            stuck.append((r.id, attempts, str(err)))
+    if not stuck:
+        return CheckResult("dispatch", OK,
+                           _pick("没有卡片卡在派发上", "no card stuck dispatching"))
+    ids = ", ".join(i for i, _, _ in stuck[:3])
+    worst = max(stuck, key=lambda t: t[1])
+    fid = failures.classify(worst[2])
+    entry = failures.describe(fid) if fid else None
+    if entry:
+        why = _pick(entry["plain_zh"], entry["plain_en"])
+    else:
+        why = " ".join(worst[2].split())[:160]
+    res = CheckResult(
+        "dispatch", FAIL,
+        _pick("%d 张卡派发失败（最多已重试 %d 次）：%s —— %s",
+              "%d card(s) failing to dispatch (up to %d attempts): %s - %s")
+        % (len(stuck), worst[1], ids, why),
+        _pick("按上面的原因修好后，actd 会自动重试积压的卡，不需要重装",
+              "fix the cause above; actd retries the backlog on its own, no reinstall needed"))
+    return res.with_failure(fid) if fid else res
+
+
 # Shared checks that run on every OS (pure Python / portable subprocess).
 _CHECKS_COMMON_HEAD = [
     _check_home,
@@ -869,6 +924,7 @@ _CHECKS_COMMON_HEAD = [
     _check_config,
     _check_anthropic_key,
     _check_state_dirs,
+    _check_dispatch,
 ]
 
 
