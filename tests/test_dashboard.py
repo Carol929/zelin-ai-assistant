@@ -23,9 +23,8 @@ import json
 import os
 import tempfile
 import unittest
-from unittest import mock
 
-from tests import TMP_HOME  # noqa: F401 - ensures the sandbox env is set first
+from tests import TMP_HOME, patch_home  # noqa: F401 - ensures the sandbox env is set first
 
 from act.lib import config, dashboard
 from act.lib.registry import Requirement
@@ -39,7 +38,7 @@ class BuildDashboardV010TestCase(unittest.TestCase):
     def setUp(self):
         self.cfg = config.Config()
         home = tempfile.mkdtemp(prefix="dash-home-")
-        patcher = mock.patch.dict(os.environ, {"HOME": home})
+        patcher = patch_home(home)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -256,7 +255,7 @@ class CompletedCapTestCase(unittest.TestCase):
     def setUp(self):
         self.cfg = config.Config()
         home = tempfile.mkdtemp(prefix="dash-home-")
-        patcher = mock.patch.dict(os.environ, {"HOME": home})
+        patcher = patch_home(home)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -323,7 +322,7 @@ class EmptySidNoGlobBindTestCase(unittest.TestCase):
     def setUp(self):
         self.cfg = config.Config()
         self.home = tempfile.mkdtemp(prefix="dash-home-")
-        patcher = mock.patch.dict(os.environ, {"HOME": self.home})
+        patcher = patch_home(self.home)
         patcher.start()
         self.addCleanup(patcher.stop)
         # plant an unrelated transcript that the old glob("*/*.jsonl") matched
@@ -386,7 +385,7 @@ class SingleCardCorruptionIsolationTestCase(unittest.TestCase):
     def setUp(self):
         self.cfg = config.Config()
         home = tempfile.mkdtemp(prefix="dash-home-")
-        patcher = mock.patch.dict(os.environ, {"HOME": home})
+        patcher = patch_home(home)
         patcher.start()
         self.addCleanup(patcher.stop)
 

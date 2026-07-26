@@ -14,11 +14,10 @@ Runs entirely inside the sandbox AIASSISTANT_HOME (tests/__init__.py).
 """
 import os
 import tempfile
-import sys
 import unittest
 from unittest import mock
 
-from tests import TMP_HOME  # noqa: F401 - sets the sandbox env before act imports
+from tests import TMP_HOME, patch_home  # noqa: F401 - sets the sandbox env before act imports
 
 from act import executor
 from act.lib import config, dashboard
@@ -89,15 +88,12 @@ class TinfoSigTestCase(unittest.TestCase):
         self.assertIsNone(dashboard._transcript_sig("abc"))
         self.assertIsNone(dashboard._transcript_sig(""))
 
-    @unittest.skipIf(sys.platform.startswith("win"),
-                     "transcript dir resolution unported on Windows "
-                     "(HOME-based sandbox; same area as harvest)")
     def test_signature_tracks_the_transcript_file(self):
         home = tempfile.mkdtemp(prefix="tinfo-home-")
         proj = os.path.join(home, ".claude", "projects", "proj-x")
         os.makedirs(proj)
         path = os.path.join(proj, SID + ".jsonl")
-        with mock.patch.dict(os.environ, {"HOME": home}):
+        with patch_home(home):
             self.assertEqual(dashboard._transcript_sig(SID), ())  # no file yet
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write('{"cwd": "/tmp/wt"}\n')
@@ -118,7 +114,7 @@ class BuildDashboardUsesCacheTestCase(unittest.TestCase):
         dashboard._TINFO_CACHE.clear()
         self.addCleanup(dashboard._TINFO_CACHE.clear)
         home = tempfile.mkdtemp(prefix="dash-cache-home-")
-        patcher = mock.patch.dict(os.environ, {"HOME": home})
+        patcher = patch_home(home)
         patcher.start()
         self.addCleanup(patcher.stop)
 

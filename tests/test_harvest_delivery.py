@@ -12,13 +12,11 @@ Contract cases covered:
 - corrupt JSONL lines are skipped, never raise.
 """
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
-from tests import TMP_HOME  # noqa: F401 - ensures the sandbox env is set first
+from tests import TMP_HOME, patch_home  # noqa: F401 - ensures the sandbox env is set first
 
 from act import executor
 
@@ -42,7 +40,7 @@ class HarvestDeliveryTestCase(unittest.TestCase):
     def setUp(self):
         # fake $HOME so Path("~/.claude/projects").expanduser() lands here
         self.home = tempfile.mkdtemp(prefix="harvest-home-")
-        patcher = mock.patch.dict(os.environ, {"HOME": self.home})
+        patcher = patch_home(self.home)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.proj = Path(self.home) / ".claude" / "projects" / "some-project"

@@ -16,13 +16,11 @@ Runs entirely inside the sandbox AIASSISTANT_HOME (tests/__init__.py).
 """
 import datetime as _dt
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
-from tests import TMP_HOME  # noqa: F401 - sets the sandbox env before act imports
+from tests import TMP_HOME, patch_home  # noqa: F401 - sets the sandbox env before act imports
 
 from act.lib import config, dashboard, registry
 from act.lib.registry import Requirement, State
@@ -181,7 +179,7 @@ class DashboardHidesMergedTestCase(unittest.TestCase):
     def setUp(self):
         self.cfg = config.Config()
         home = tempfile.mkdtemp(prefix="dash-home-")
-        patcher = mock.patch.dict(os.environ, {"HOME": home})
+        patcher = patch_home(home)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.merge_dir = Path(tempfile.mkdtemp(prefix="merge-dir-"))
@@ -216,7 +214,7 @@ class MergeSuggestionsPartitionTestCase(unittest.TestCase):
     def setUp(self):
         self.cfg = config.Config()
         home = tempfile.mkdtemp(prefix="dash-home-")
-        patcher = mock.patch.dict(os.environ, {"HOME": home})
+        patcher = patch_home(home)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.merge_dir = Path(tempfile.mkdtemp(prefix="merge-dir-"))

@@ -37,7 +37,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tests import TMP_HOME  # noqa: F401 - sets the sandbox env before act imports
+from tests import TMP_HOME, patch_home  # noqa: F401 - sets the sandbox env before act imports
 
 from act import actd, radar, radar_slack, weekly_digest
 from act.lib import config, dashboard, notify, registry
@@ -51,7 +51,7 @@ class CostStateTestCase(unittest.TestCase):
     def setUp(self):
         self.cfg = config.Config()  # show_cost_above_usd = 5.0
         home = tempfile.mkdtemp(prefix="cost-home-")
-        patcher = mock.patch.dict(os.environ, {"HOME": home})
+        patcher = patch_home(home)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -91,7 +91,7 @@ class PurgeAtTestCase(unittest.TestCase):
     def setUp(self):
         self.cfg = config.Config()  # trash_retention_days = 60
         home = tempfile.mkdtemp(prefix="purge-home-")
-        patcher = mock.patch.dict(os.environ, {"HOME": home})
+        patcher = patch_home(home)
         patcher.start()
         self.addCleanup(patcher.stop)
 

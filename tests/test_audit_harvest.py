@@ -17,14 +17,12 @@ Same fixture style as tests/test_harvest_delivery.py: fake $HOME, fixture
 transcripts under ~/.claude/projects — the real ~/.claude is never read.
 """
 import json
-import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
-from tests import TMP_HOME  # noqa: F401 - ensures the sandbox env is set first
+from tests import TMP_HOME, patch_home  # noqa: F401 - ensures the sandbox env is set first
 
 from act import executor
 
@@ -58,14 +56,10 @@ def _tool_result() -> str:
     }, ensure_ascii=False)
 
 
-@unittest.skipIf(
-    sys.platform.startswith("win"),
-    "sandbox via HOME env (Windows expanduser uses USERPROFILE) — the harvest "
-    "transcript-path area is not ported yet, same as test_harvest_delivery")
 class AuditHarvestBase(unittest.TestCase):
     def setUp(self):
         self.home = tempfile.mkdtemp(prefix="audit-harvest-home-")
-        patcher = mock.patch.dict(os.environ, {"HOME": self.home})
+        patcher = patch_home(self.home)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.proj = Path(self.home) / ".claude" / "projects" / "some-project"
@@ -172,6 +166,13 @@ class MultiMessageHarvestTestCase(AuditHarvestBase):
 # --------------------------------------------------------------------------- #
 # 3. html-path hydration (§15 html output format)
 # --------------------------------------------------------------------------- #
+@unittest.skipIf(
+    sys.platform.startswith("win"),
+    "§15 html hydration is POSIX-only: executor._lone_html_path detects an "
+    "absolute path with s.startswith('/'), which no Windows path (C:\\...) "
+    "ever satisfies, so the draft is never hydrated. A real Windows bug in "
+    "act/executor.py, not a fixture problem — tracked separately from the "
+    "$HOME sandbox fix that un-skipped the rest of this module.")
 class HtmlPathHydrationTestCase(AuditHarvestBase):
     def setUp(self):
         super().setUp()

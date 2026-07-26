@@ -10,13 +10,11 @@ Contract cases:
 - repo mode (no FINAL DRAFT marker) -> parsed from the closing summary too.
 """
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
-from tests import TMP_HOME  # noqa: F401 - ensures the sandbox env is set first
+from tests import TMP_HOME, patch_home  # noqa: F401 - ensures the sandbox env is set first
 
 from act import executor
 from act.lib import titles
@@ -34,7 +32,7 @@ def _assistant(text: str) -> str:
 class HarvestCardTitleTestCase(unittest.TestCase):
     def setUp(self):
         self.home = tempfile.mkdtemp(prefix="cardtitle-home-")
-        patcher = mock.patch.dict(os.environ, {"HOME": self.home})
+        patcher = patch_home(self.home)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.proj = Path(self.home) / ".claude" / "projects" / "p"

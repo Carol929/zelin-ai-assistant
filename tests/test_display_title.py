@@ -12,12 +12,10 @@ Covers (v0.37 build brief):
 - quick_capture / analyze piggyback: the optional display_title output key is
   stored when present and degrades silently when absent/malformed.
 """
-import os
 import tempfile
 import unittest
-from unittest import mock
 
-from tests import TMP_HOME  # noqa: F401 - sets the sandbox env before act imports
+from tests import TMP_HOME, patch_home  # noqa: F401 - sets the sandbox env before act imports
 
 from act import analyze
 from act.lib import config, dashboard, quick_capture, registry, titles
@@ -169,7 +167,7 @@ class ProjectionTestCase(unittest.TestCase):
     def setUp(self):
         self.cfg = config.Config()
         home = tempfile.mkdtemp(prefix="title-home-")
-        patcher = mock.patch.dict(os.environ, {"HOME": home})
+        patcher = patch_home(home)
         patcher.start()
         self.addCleanup(patcher.stop)
 

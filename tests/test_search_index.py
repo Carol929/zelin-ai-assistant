@@ -10,13 +10,12 @@ Covers (v0.37 build brief):
   cards stay, missing file = instant no-op.
 """
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from tests import TMP_HOME  # noqa: F401 - sets the sandbox env before act imports
+from tests import TMP_HOME, patch_home  # noqa: F401 - sets the sandbox env before act imports
 
 from act import executor
 from act.lib import config, registry, search_index
@@ -34,7 +33,7 @@ def _line(kind: str, text: str, **extra) -> str:
 class TranscriptPlainTextTestCase(unittest.TestCase):
     def setUp(self):
         self.home = tempfile.mkdtemp(prefix="searchidx-home-")
-        patcher = mock.patch.dict(os.environ, {"HOME": self.home})
+        patcher = patch_home(self.home)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.proj = Path(self.home) / ".claude" / "projects" / "p"
