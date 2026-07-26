@@ -94,7 +94,7 @@ def _run(cmd: List[str], env: Optional[dict] = None,
          timeout: Optional[float] = _PROBE_TIMEOUT) -> Tuple[int, str]:
     """(exit code, combined stdout+stderr). Never raises: 124 timeout, 127 spawn error."""
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True,
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=timeout, env=env,
                               stdin=subprocess.DEVNULL)
         return proc.returncode, (proc.stdout or "") + (proc.stderr or "")

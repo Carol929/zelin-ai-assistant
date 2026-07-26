@@ -271,7 +271,7 @@ def _run_extract(note_text: str, runner=None) -> str:
     proc = subprocess.run(
         [_claude_bin(), "-p", "--output-format", "text", _extract_prompt(note_text)],
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         timeout=600,  # dense-OCR notes legitimately take 100-360s+ to extract
                       # (2026-07-22 replay: 32KB note = 277s success) — 300 sat
                       # mid-distribution and manufactured chronic timeouts

@@ -207,9 +207,9 @@ def _worktree_git_text(cwd) -> Optional[str]:
         if p is None or not p.is_dir():
             return None
         log = subprocess.run(["git", "log", "--oneline", "-5"], cwd=str(p),
-                             capture_output=True, text=True, timeout=15)
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15)
         diff = subprocess.run(["git", "diff", "--stat"], cwd=str(p),
-                              capture_output=True, text=True, timeout=15)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15)
     except (OSError, subprocess.SubprocessError):
         return None
     parts: list = []
@@ -325,7 +325,7 @@ def _default_runner(prompt: str) -> subprocess.CompletedProcess:
         # No tools: this is a pure judgment call over pre-gathered material.
         [_claude_bin(), "-p", prompt, "--output-format", "text"],
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         timeout=CLAUDE_TIMEOUT,
         env=_runner_env(),
     )

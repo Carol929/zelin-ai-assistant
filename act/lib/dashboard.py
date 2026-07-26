@@ -125,7 +125,7 @@ def _run_claude_agents() -> list[dict]:
         proc = subprocess.run(
             ["claude", "agents", "--json", "--all"],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=30,
         )
     except (OSError, subprocess.SubprocessError):

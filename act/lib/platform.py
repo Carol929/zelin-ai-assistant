@@ -57,7 +57,7 @@ def is_windows() -> bool:
 
 
 def _run(argv: List[str], timeout: float) -> subprocess.CompletedProcess:
-    return subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+    return subprocess.run(argv, capture_output=True, text=True, errors="replace", timeout=timeout)
 
 
 def notify_user(title: str, body: str, subtitle: Optional[str] = None,
