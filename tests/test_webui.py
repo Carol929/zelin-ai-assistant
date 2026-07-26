@@ -32,7 +32,10 @@ class WebUITestCase(unittest.TestCase):
         if config.DASHBOARD_PATH.exists():
             config.DASHBOARD_PATH.unlink()
 
-        self.httpd, self.url, self.token = webui.make_server()
+        # port 0: the suite must not depend on whether the user's OWN webui
+        # is running on the default port (it is, on any machine where this
+        # project is actually installed).
+        self.httpd, self.url, self.token = webui.make_server(port=0)
         self.port = self.httpd.server_address[1]
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()

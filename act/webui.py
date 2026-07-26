@@ -410,7 +410,17 @@ class _Handler(BaseHTTPRequestHandler):
 # --------------------------------------------------------------------------- #
 class _WebUIServer(ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = True
+    # POSIX: SO_REUSEADDR only waives the TIME_WAIT wait, so a restart right
+    # after a stop still binds and a LIVE listener still loses the race with
+    # EADDRINUSE — which is exactly what make_server's port fallback is built
+    # on. Windows SO_REUSEADDR is a different, far broader thing: a second
+    # process is allowed to bind a port another process is actively listening
+    # on. bind() then SUCCEEDS, make_server's fallback never fires, and the new
+    # instance believes it owns _DEFAULT_PORT while the incumbent keeps serving
+    # every request — a dashboard that looks up but answers nothing (and, in
+    # the test suite, a request answered by the user's real webui with a
+    # different token). So: off on Windows, unchanged everywhere else.
+    allow_reuse_address = not sys.platform.startswith("win")
 
 
 def make_server(port: Optional[int] = None):
