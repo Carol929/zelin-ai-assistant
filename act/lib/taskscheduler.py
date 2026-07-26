@@ -47,8 +47,16 @@ TASK_DIR = Path(__file__).resolve().parent.parent / "tasksched"
 TOKEN_PYTHON = "@PYTHON@"  # nosec B105 - template placeholder, not a secret
 TOKEN_REPO_ROOT = "@REPO_ROOT@"  # nosec B105 - template placeholder, not a secret
 TOKEN_CLAUDE_BIN_DIR = "@CLAUDE_BIN_DIR@"  # nosec B105 - template placeholder, not a secret
+# @USER_ID@ is what makes the whole task set installable WITHOUT elevation.
+# A <LogonTrigger> with no <UserId> means "when ANY user logs on", which is an
+# all-users task and needs Administrator; every registration failed with a bare
+# "Access is denied." until this was added. Named in BOTH places the schema
+# allows it: the trigger (whose logon are we waiting for) and the principal
+# (whose token do we run under). Verified on a real box: unelevated
+# registration succeeds with it and fails without it.
+TOKEN_USER_ID = "@USER_ID@"  # nosec B105 - template placeholder, not a secret
 
-_TOKENS = (TOKEN_PYTHON, TOKEN_REPO_ROOT, TOKEN_CLAUDE_BIN_DIR)
+_TOKENS = (TOKEN_PYTHON, TOKEN_REPO_ROOT, TOKEN_CLAUDE_BIN_DIR, TOKEN_USER_ID)
 
 # Task Scheduler folder every task is registered under (install.ps1 -TaskPath,
 # doctor's schtasks filter). schtasks reports full names as "\ZelinAIAssistant\<leaf>".
@@ -72,7 +80,7 @@ def full_task_name(filename: str) -> str:
 
 
 def render(template_text: str, python: str, repo_root: str,
-           claude_bin_dir: str) -> str:
+           claude_bin_dir: str, user_id: str) -> str:
     """Substitute the @TOKEN@ placeholders. Pure string op, no I/O.
 
     Every token is replaced; the result must contain no leftover ``@...@``
@@ -85,6 +93,7 @@ def render(template_text: str, python: str, repo_root: str,
         TOKEN_PYTHON: python,
         TOKEN_REPO_ROOT: repo_root,
         TOKEN_CLAUDE_BIN_DIR: claude_bin_dir,
+        TOKEN_USER_ID: user_id,
     }
     out = template_text
     for token, value in subs.items():
@@ -97,12 +106,12 @@ def task_templates(task_dir: Path = TASK_DIR) -> List[Path]:
     return sorted(p for p in task_dir.iterdir() if p.suffix == ".xml")
 
 
-def render_all(python: str, repo_root: str, claude_bin_dir: str,
+def render_all(python: str, repo_root: str, claude_bin_dir: str, user_id: str,
                task_dir: Path = TASK_DIR) -> Dict[str, str]:
     """Map task filename -> rendered XML for every template on disk."""
     return {
         p.name: render(p.read_text(encoding="utf-8"),
-                       python, repo_root, claude_bin_dir)
+                       python, repo_root, claude_bin_dir, user_id)
         for p in task_templates(task_dir)
     }
 
@@ -116,15 +125,27 @@ def main(argv: List[str] = None) -> int:
     ap.add_argument("--repo-root", required=True, help="checkout root")
     ap.add_argument("--claude-bin-dir", required=True,
                     help="dir of the login-shell claude (first on task PATH)")
+    ap.add_argument("--user-id", required=True,
+                    help=r"account the tasks belong to, e.g. HOST\user — without "
+                         "it the LogonTrigger means 'any user' and registering "
+                         "needs Administrator")
     ap.add_argument("--out", required=True,
                     help="output dir for the rendered .xml (a staging dir)")
     args = ap.parse_args(argv)
 
     out_dir = Path(args.out).expanduser()
     out_dir.mkdir(parents=True, exist_ok=True)
-    rendered = render_all(args.python, args.repo_root, args.claude_bin_dir)
+    rendered = render_all(args.python, args.repo_root, args.claude_bin_dir,
+                          args.user_id)
     for name, text in rendered.items():
-        (out_dir / name).write_text(text, encoding="utf-8")
+        # UTF-16, not UTF-8: Task Scheduler's own exports are UTF-16 LE, and
+        # `schtasks /create /xml <file>` rejects a UTF-8 file outright with
+        # "(1,40)::Error: cannot switch encoding" — column 40 being exactly
+        # where the encoding="..." attribute sits. The declaration written
+        # here has to agree with the bytes on disk.
+        (out_dir / name).write_text(
+            text.replace('encoding="UTF-8"', 'encoding="UTF-16"', 1),
+            encoding="utf-16")
         print(name)
     return 0
 

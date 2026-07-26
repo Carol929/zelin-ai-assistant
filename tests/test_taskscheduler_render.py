@@ -29,6 +29,7 @@ from act.lib import taskscheduler as ts
 PY = r"C:\Program Files\Python312\python.exe"
 REPO = r"C:\Users\Friend\Projects\zelin-ai-assistant"
 CLAUDE_DIR = r"C:\Users\Friend\.local\bin"
+USER_ID = r"LAPTOP-FRIEND\Friend"
 
 NS = "{http://schemas.microsoft.com/windows/2004/02/mit/task}"
 
@@ -50,11 +51,13 @@ class RenderPrimitiveTestCase(unittest.TestCase):
     def test_all_tokens_substituted(self):
         tmpl = ("<Arguments>&amp; '@PYTHON@' -m act.actd</Arguments>"
                 "<WorkingDirectory>@REPO_ROOT@</WorkingDirectory>"
-                "<X>@CLAUDE_BIN_DIR@;</X>")
-        out = ts.render(tmpl, PY, REPO, CLAUDE_DIR)
+                "<X>@CLAUDE_BIN_DIR@;</X>"
+                "<UserId>@USER_ID@</UserId>")
+        out = ts.render(tmpl, PY, REPO, CLAUDE_DIR, USER_ID)
         self.assertIn(PY, out)
         self.assertIn(REPO, out)
         self.assertIn(CLAUDE_DIR, out)
+        self.assertIn(USER_ID, out)
         for token in ts._TOKENS:
             self.assertNotIn(token, out)
 
@@ -69,7 +72,7 @@ class RenderTemplatesTestCase(unittest.TestCase):
     """Render the real on-disk templates and assert the task contract."""
 
     def setUp(self):
-        self.rendered = ts.render_all(PY, REPO, CLAUDE_DIR)
+        self.rendered = ts.render_all(PY, REPO, CLAUDE_DIR, USER_ID)
 
     def test_expected_task_set_present(self):
         names = set(self.rendered)
@@ -150,13 +153,21 @@ class RenderCliTestCase(unittest.TestCase):
         from pathlib import Path
         out = Path(tempfile.mkdtemp(prefix="tasksched-out-"))
         rc = ts.main(["--python", PY, "--repo-root", REPO,
-                      "--claude-bin-dir", CLAUDE_DIR, "--out", str(out)])
+                      "--claude-bin-dir", CLAUDE_DIR, "--user-id", USER_ID,
+                      "--out", str(out)])
         self.assertEqual(rc, 0)
         written = sorted(p.name for p in out.glob("*.xml"))
-        self.assertEqual(written, sorted(ts.render_all(PY, REPO, CLAUDE_DIR)))
+        self.assertEqual(written, sorted(ts.render_all(PY, REPO, CLAUDE_DIR, USER_ID)))
         # and each written file is well-formed with no leftover tokens
         for p in out.glob("*.xml"):
-            text = p.read_text(encoding="utf-8")
+            # written as UTF-16 (Task Scheduler's own format): `schtasks
+            # /create /xml` rejects a UTF-8 file with "(1,40)::Error: cannot
+            # switch encoding", so the bytes on disk and the declaration
+            # inside must both say UTF-16.
+            raw = p.read_bytes()
+            self.assertEqual(raw[:2], b"\xff\xfe", p.name)   # UTF-16 LE BOM
+            text = raw.decode("utf-16")
+            self.assertIn('encoding="UTF-16"', text.splitlines()[0], p.name)
             ET.fromstring(text)
             for token in ts._TOKENS:
                 self.assertNotIn(token, text, p.name)
