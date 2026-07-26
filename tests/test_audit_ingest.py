@@ -118,7 +118,7 @@ class ExportScriptTestCase(unittest.TestCase):
 
     def _marker(self, name):
         p = self.markers / name
-        return p.read_text().strip() if p.exists() else None
+        return p.read_text(encoding="utf-8").strip() if p.exists() else None
 
     def _dumps(self):
         # whichever inbox the mode decision picked, both are ours. Dedupe by
@@ -142,7 +142,7 @@ class ExportScriptTestCase(unittest.TestCase):
         self.assertEqual(self._marker("last_audio_id"), "2")
         dumps = self._dumps()
         self.assertEqual(len(dumps), 1, proc.stdout)
-        body = dumps[0].read_text()
+        body = dumps[0].read_text(encoding="utf-8")
         for expected in ("frame-text-one", "frame-text-three", "goodbye"):
             self.assertIn(expected, body)
         # newline-flattened transcription parses as ONE record
@@ -169,15 +169,15 @@ class ExportScriptTestCase(unittest.TestCase):
         # BOTH candidate OUT_DIRs so the failure fires in either sync mode
         # (a mirror pull rsyncs the vault-side file into the mirror anyway).
         self.vault.mkdir(parents=True)
-        self.inbox.write_text("placeholder\n")
+        self.inbox.write_text("placeholder\n", encoding="utf-8")
         self.mirror_inbox.parent.mkdir(parents=True)
-        self.mirror_inbox.write_text("placeholder\n")
+        self.mirror_inbox.write_text("placeholder\n", encoding="utf-8")
         proc = self._run_export()
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("markers not advanced", proc.stderr)
         self.assertIsNone(self._marker("last_frame_id"))
         self.assertIsNone(self._marker("last_audio_id"))
-        self.assertEqual(self.inbox.read_text(), "placeholder\n")
+        self.assertEqual(self.inbox.read_text(encoding="utf-8"), "placeholder\n")
 
     def test_export_lock_holder_alive_second_run_exits_3(self):
         # dummy holder whose command line matches the liveness grep (the
@@ -185,17 +185,17 @@ class ExportScriptTestCase(unittest.TestCase):
         # which would drop the marker argv from the command line)
         holder = subprocess.Popen(["bash", "-c", "sleep 60; true", "screenpipe-export-dummy"])
         try:
-            EXPORT_LOCK.write_text(f"{holder.pid}\n")
+            EXPORT_LOCK.write_text(f"{holder.pid}\n", encoding="utf-8")
             proc = self._run_export()
             self.assertEqual(proc.returncode, 3, proc.stderr + proc.stdout)
             self.assertIn("already running", proc.stdout)
             # the skipped run must NOT steal or clear the live holder's lock
-            self.assertEqual(EXPORT_LOCK.read_text(), f"{holder.pid}\n")
+            self.assertEqual(EXPORT_LOCK.read_text(encoding="utf-8"), f"{holder.pid}\n")
             self.assertEqual(len(self._dumps()), 0)
         finally:
             holder.kill()
             holder.wait()
-            if EXPORT_LOCK.exists() and EXPORT_LOCK.read_text().strip() == str(holder.pid):
+            if EXPORT_LOCK.exists() and EXPORT_LOCK.read_text(encoding="utf-8").strip() == str(holder.pid):
                 EXPORT_LOCK.unlink()
 
 
@@ -238,25 +238,25 @@ class ProcessingLivenessTestCase(unittest.TestCase):
         # trailing `true` stops bash from exec-replacing itself with sleep.
         child = subprocess.Popen(["bash", "-c", "sleep 60; true", "unprocessed-ingest-dummy"])
         try:
-            self.lock.write_text(f"{self._dead_pid()}\n{child.pid}\n")
+            self.lock.write_text(f"{self._dead_pid()}\n{child.pid}\n", encoding="utf-8")
             self.assertTrue(self._live())
         finally:
             child.kill()
             child.wait()
 
     def test_all_holders_dead_means_not_live(self):
-        self.lock.write_text(f"{self._dead_pid()}\n{self._dead_pid()}\n")
+        self.lock.write_text(f"{self._dead_pid()}\n{self._dead_pid()}\n", encoding="utf-8")
         self.assertFalse(self._live())
 
     def test_alive_but_unrelated_pid_means_not_live(self):
         # our own pytest process is alive but its command line is not the
         # ingest chain — PID reuse must not count as a live holder.
-        self.lock.write_text(f"{os.getpid()}\n")
+        self.lock.write_text(f"{os.getpid()}\n", encoding="utf-8")
         self.assertFalse(self._live())
 
     def test_missing_or_pidless_lock_means_not_live(self):
         self.assertFalse(self._live())
-        self.lock.write_text("legacy lock, no pid\n")
+        self.lock.write_text("legacy lock, no pid\n", encoding="utf-8")
         self.assertFalse(self._live())
 
 

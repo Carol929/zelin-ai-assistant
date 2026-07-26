@@ -32,7 +32,7 @@ class PassLockTestCase(RadarScanBase):
     @contextlib.contextmanager
     def _held_lock(self):
         config.ensure_state_dirs()
-        fh = open(config.STATE_DIR / radar.LOCK_PATH_NAME, "w")
+        fh = open(config.STATE_DIR / radar.LOCK_PATH_NAME, "w", encoding="utf-8")
         try:
             fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
             yield
