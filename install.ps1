@@ -42,6 +42,47 @@ function Write-Warn2 { param($m) Write-Host "  [warn] $m" -ForegroundColor Yello
 function Write-Info { param($m) Write-Host "  [info] $m" }
 function Write-Err2 { param($m) Write-Host "  [ERR ] $m" -ForegroundColor Red }
 
+# Run a native .exe and return its exit code, WITHOUT letting it abort us.
+#
+# Windows PowerShell 5.1 wraps anything a native command writes to stderr in a
+# NativeCommandError record, and $ErrorActionPreference='Stop' (set above,
+# deliberately, for the cmdlets) promotes that to a TERMINATING error. `2>$null`
+# does not help — the record is created before the redirect. So a probe that is
+# *supposed* to be able to fail, like `python -c "import yaml"` on an
+# interpreter without PyYAML, killed the installer outright at that line instead
+# of taking the "attempt install" branch written right below it. Every native
+# call in this script goes through here; only cmdlets keep the Stop behavior.
+# Registering a scheduled task writes to the Task Scheduler store, which the
+# Users group cannot write on a default Windows install — every
+# Register-ScheduledTask then fails with a bare "Access is denied.", in the
+# root folder just as much as in \ZelinAIAssistant\. Steps 1-3 are useful
+# unelevated, so this is a check, not a gate: the script does the whole config
+# side and tells you exactly how to re-run for the service wiring.
+function Test-Admin {
+    $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+    return ([Security.Principal.WindowsPrincipal]$id).IsInRole(
+        [Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+# -Quiet swallows the child's output (probes); without it the output flows to
+# the console, which is what act.doctor's diagnostics need.
+function Invoke-Native {
+    param([Parameter(Mandatory)][string]$Exe,
+          [string[]]$Arguments = @(),
+          [switch]$Quiet)
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        if ($Quiet) { & $Exe @Arguments 2>&1 | Out-Null }
+        else        { & $Exe @Arguments 2>&1 | ForEach-Object { Write-Host $_ } }
+        return $LASTEXITCODE
+    } catch {
+        return 1
+    } finally {
+        $ErrorActionPreference = $prev
+    }
+}
+
 # --- interpreter discovery -------------------------------------------------
 # Prefer the Windows launcher (`py -3`), then python / python3 on PATH. Return
 # the interpreter's OWN sys.executable (absolute) so the tasks + doctor + the
@@ -69,8 +110,7 @@ if (($args -contains '--check') -or ($args -contains '-Check') -or ($args -conta
     if (-not $py) { Write-Err2 'python not found'; exit 1 }
     $env:AIASSISTANT_HOME = $RepoRoot
     Set-Location $RepoRoot
-    & $py -m act.doctor
-    exit $LASTEXITCODE
+    exit (Invoke-Native $py @('-m', 'act.doctor'))
 }
 
 if (-not ($env:OS -eq 'Windows_NT')) {
@@ -129,7 +169,15 @@ $ConfigDir = Join-Path $RepoRoot 'config'
 New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null
 $RuntimePy = $PY
 if ($env:AIASSISTANT_PYTHON -and (Test-Path $env:AIASSISTANT_PYTHON)) { $RuntimePy = $env:AIASSISTANT_PYTHON }
-(@{ python = $RuntimePy } | ConvertTo-Json -Compress) | Set-Content -Path (Join-Path $ConfigDir 'runtime.json') -Encoding UTF8
+# NOT Set-Content -Encoding UTF8: on Windows PowerShell 5.1 that writes a UTF-8
+# BOM, and json.load() rejects it outright ("Unexpected UTF-8 BOM"). The pointer
+# then reads as empty and act.doctor reports "runtime.json points at a
+# non-executable python (empty)". WriteAllText with UTF8Encoding($false) is the
+# only BOM-free spelling available in 5.1.
+[System.IO.File]::WriteAllText(
+    (Join-Path $ConfigDir 'runtime.json'),
+    (@{ python = $RuntimePy } | ConvertTo-Json -Compress),
+    (New-Object System.Text.UTF8Encoding($false)))
 Write-Ok "config\runtime.json -> $RuntimePy"
 
 # secrets dir. NTFS has no chmod 0600, so lock it down with an ACL instead
@@ -151,12 +199,10 @@ if ((Test-Path $KeyFile) -and ((Get-Item $KeyFile).Length -gt 0)) {
 }
 
 # verify PyYAML against the DAEMON interpreter (what the tasks + doctor run).
-& $RuntimePy -c 'import yaml' 2>$null
-if ($LASTEXITCODE -ne 0) {
+if ((Invoke-Native $RuntimePy @('-c', 'import yaml') -Quiet) -ne 0) {
     Write-Warn2 "PyYAML missing for $RuntimePy; attempting install"
-    & $RuntimePy -m pip install --user pyyaml 2>$null
-    & $RuntimePy -c 'import yaml' 2>$null
-    if ($LASTEXITCODE -ne 0) {
+    Invoke-Native $RuntimePy @('-m', 'pip', 'install', '--user', 'pyyaml') -Quiet | Out-Null
+    if ((Invoke-Native $RuntimePy @('-c', 'import yaml') -Quiet) -ne 0) {
         Write-Err2 "PyYAML unavailable for the daemon python: $RuntimePy"
         Write-Info "fix: `"$RuntimePy`" -m pip install pyyaml   (then re-run)"
         exit 1
@@ -170,12 +216,15 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host ''
 Write-Host '==> 3. state directories'
 New-Item -ItemType Directory -Force -Path (Join-Path $RepoRoot 'state\inbox') | Out-Null
-Write-Ok 'state\ and state\inbox\ ready'
+# state\logs too: config.ensure_state_dirs() creates all three, but that only
+# runs once actd starts, and act.doctor FAILs on the missing dir before then.
+New-Item -ItemType Directory -Force -Path (Join-Path $RepoRoot 'state\logs') | Out-Null
+Write-Ok 'state\, state\inbox\ and state\logs\ ready'
 $Dashboard = Join-Path $RepoRoot 'state\dashboard.json'
 if (-not (Test-Path $Dashboard)) {
     $env:AIASSISTANT_HOME = $RepoRoot
     Push-Location $RepoRoot
-    & $RuntimePy -m act.lib.dashboard 2>$null | Out-Null
+    Invoke-Native $RuntimePy @('-m', 'act.lib.dashboard') -Quiet | Out-Null
     Pop-Location
     if (Test-Path $Dashboard) {
         Write-Ok 'generated state\dashboard.json from registry'
@@ -197,8 +246,9 @@ Push-Location $RepoRoot
 # act.lib.taskscheduler is the single source of truth for the @TOKEN@
 # substitution (unit-tested in CI), so there is no drift between "what install
 # registers" and "what CI validated".
-& $RuntimePy -m act.lib.taskscheduler --python $RuntimePy --repo-root $RepoRoot --claude-bin-dir $ClaudeBinDir --out $Staging | Out-Null
-$rendered = $LASTEXITCODE
+$rendered = Invoke-Native $RuntimePy @('-m', 'act.lib.taskscheduler',
+    '--python', $RuntimePy, '--repo-root', $RepoRoot,
+    '--claude-bin-dir', $ClaudeBinDir, '--out', $Staging) -Quiet
 Pop-Location
 if ($rendered -ne 0) {
     Write-Err2 'failed to render Task Scheduler XML (python -m act.lib.taskscheduler)'
@@ -208,10 +258,31 @@ Write-Ok "rendered task XML into $Staging"
 
 $ResidentLeaves = @('actd', 'webui')
 $RegisterFailed = 0
-foreach ($xml in Get-ChildItem -Path $Staging -Filter '*.xml' | Sort-Object Name) {
+$IsAdmin = Test-Admin
+if (-not $IsAdmin) {
+    Write-Warn2 'not running as Administrator - Task Scheduler registration needs it'
+    Write-Info  'everything above (config, secrets, state) IS done; only the'
+    Write-Info  'background services are missing. Re-run from an elevated shell:'
+    Write-Info  "    Start-Process powershell -Verb RunAs -ArgumentList '-ExecutionPolicy','Bypass','-File','$RepoRoot\install.ps1'"
+    Write-Info  'or start the two resident pieces by hand in this session (no admin,'
+    Write-Info  'but they stop when you log out):'
+    Write-Info  "    `$env:AIASSISTANT_HOME='$RepoRoot'; & '$RuntimePy' -m act.actd"
+    Write-Info  "    `$env:AIASSISTANT_HOME='$RepoRoot'; & '$RuntimePy' -m act.webui"
+    $RegisterFailed = -1
+}
+foreach ($xml in ($(if ($IsAdmin) { Get-ChildItem -Path $Staging -Filter '*.xml' | Sort-Object Name } else { @() }))) {
     $leaf = $xml.BaseName -replace '^zelin-', ''
     try {
         $xmlText = Get-Content -Raw -Path $xml.FullName -Encoding UTF8
+        # Register-ScheduledTask -Xml takes a .NET string, which is UTF-16 in
+        # memory. MSXML compares that against the declaration and refuses a
+        # string that claims UTF-8, with "(1,40)::Error: cannot switch
+        # encoding" — col 40 is exactly where encoding="UTF-8" sits. Every
+        # task failed to register because of this. The templates stay honest
+        # UTF-8 files on disk; only this in-memory copy is re-declared.
+        $xmlText = $xmlText.TrimStart([char]0xFEFF, [char]0x200B).Trim()
+        $xmlText = [regex]::Replace($xmlText, '^<\?xml[^>]*\?>',
+                                    '<?xml version="1.0" encoding="UTF-16"?>')
         Register-ScheduledTask -Force -TaskName $leaf -TaskPath $TaskFolder -Xml $xmlText -ErrorAction Stop | Out-Null
         Write-Ok "registered $TaskFolder$leaf"
     } catch {
@@ -237,8 +308,7 @@ Write-Host ''
 Write-Host '==> 5. post-install diagnostics (python -m act.doctor)'
 $env:AIASSISTANT_HOME = $RepoRoot
 Push-Location $RepoRoot
-& $RuntimePy -m act.doctor
-$doctorRc = $LASTEXITCODE
+$doctorRc = Invoke-Native $RuntimePy @('-m', 'act.doctor')
 Pop-Location
 if ($doctorRc -ne 0) {
     Write-Warn2 'doctor reported problems above - fix them, then re-check: powershell -File install.ps1 --check'
