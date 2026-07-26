@@ -21,7 +21,6 @@ assistant no longer posts anything back into it.
 from __future__ import annotations
 
 import json
-import os
 import re
 import time
 import uuid
@@ -92,7 +91,7 @@ def _queue_write(title: str, body: str, subtitle: Optional[str] = None,
         tmp = qdir / (nid + ".json.tmp")   # the app only ever matches *.json
         try:
             tmp.write_text(json.dumps(entry, ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, target)
+            platform.atomic_replace(tmp, target)
         finally:
             tmp.unlink(missing_ok=True)    # no corpse on a failed rename
         return target

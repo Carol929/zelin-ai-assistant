@@ -33,7 +33,7 @@ except ImportError:  # pragma: no cover - exercised only on Windows CI
     fcntl = None
 
 from act.executor import _runner_env
-from act.lib import analytics, config, failures, health, registry, sanitize, secrets
+from act.lib import analytics, config, failures, health, platform, registry, sanitize, secrets
 from act.lib.registry import Requirement
 
 MARKER_PATH_NAME = "radar.marker"
@@ -151,7 +151,7 @@ def _save_failed_queue(queue: dict) -> None:
         tmp = path.with_suffix(".json.tmp")
         tmp.write_text(
             json.dumps(queue, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, path)
+        platform.atomic_replace(tmp, path)
     except OSError:
         pass
 

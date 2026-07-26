@@ -31,14 +31,13 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import json
-import os
 import re
 import subprocess
 from pathlib import Path
 from typing import Optional
 
 from act.executor import _runner_env
-from act.lib import analytics, config, notify, sanitize
+from act.lib import analytics, config, notify, platform, sanitize
 from act.lib.registry import Requirement, State, merge_or_new, save
 
 MARKER_PATH_NAME = "weekly_digest.json"
@@ -102,7 +101,7 @@ def _write_marker(data: dict) -> None:
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2),
                    encoding="utf-8")
-    os.replace(tmp, path)
+    platform.atomic_replace(tmp, path)
 
 
 def _claude_bin() -> str:

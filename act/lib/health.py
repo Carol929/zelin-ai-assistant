@@ -37,7 +37,6 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
-import os
 from pathlib import Path
 from typing import Optional
 
@@ -46,7 +45,7 @@ try:
 except ImportError:  # pragma: no cover - exercised only on Windows CI
     fcntl = None
 
-from act.lib import config
+from act.lib import config, platform
 
 HEALTH_PATH: Path = config.STATE_DIR / "radar_health.json"
 # Sidecar lock (NOT the json itself: os.replace swaps the inode, so flocking
@@ -105,6 +104,6 @@ def update_radar_health(source: str, ok: bool,
             tmp = HEALTH_PATH.with_suffix(".json.tmp")
             tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2),
                            encoding="utf-8")
-            os.replace(tmp, HEALTH_PATH)
+            platform.atomic_replace(tmp, HEALTH_PATH)
     except Exception:  # noqa: BLE001 - health must never break a radar pass
         pass

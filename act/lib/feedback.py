@@ -35,14 +35,13 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
-import os
 import urllib.request
 import uuid
 from pathlib import Path
 from typing import Callable, Optional
 
 from act import __version__
-from act.lib import analytics, analytics_sync, config
+from act.lib import analytics, analytics_sync, config, platform
 from act.lib import registry
 
 try:  # merge_review pulls executor/analyze — must never break this module
@@ -137,7 +136,7 @@ def _write_record(record: dict) -> None:
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n",
                    encoding="utf-8")
-    os.replace(tmp, path)
+    platform.atomic_replace(tmp, path)
 
 
 # --------------------------------------------------------------------------- #
