@@ -32,7 +32,7 @@ import traceback
 from pathlib import Path
 from typing import Optional
 
-from act.lib import analytics, config, notify, registry
+from act.lib import analytics, config, notify, platform, registry
 from act.lib.agent_states import (
     _BLOCKED_STATES,
     _DONE_STATES,
@@ -395,7 +395,8 @@ def _spawn_weekly_digest() -> str:
                 stdin=subprocess.DEVNULL,
                 stdout=fh,
                 stderr=fh,
-                start_new_session=True,  # detached: outlives the pass
+                start_new_session=True,  # detached: outlives the pass,
+                **platform.no_window(),
             )
         _log("inbox: weekly_digest_now — generation subprocess started")
         analytics.log_event("weekly_digest_requested")
@@ -942,7 +943,8 @@ def _apply_merge_review(ids) -> str:
                 stdin=subprocess.DEVNULL,
                 stdout=fh,
                 stderr=fh,
-                start_new_session=True,  # detached: outlives the pass, never waited on
+                start_new_session=True,  # detached: outlives the pass, never waited on,
+                **platform.no_window(),
             )
     except Exception as e:  # noqa: BLE001 - a failed launch must not hang 'analyzing'
         merge_review.mark_failed(sid, f"analysis launch failed: {e}")

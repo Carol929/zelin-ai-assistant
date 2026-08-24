@@ -31,7 +31,7 @@ from typing import Callable, List, Optional, Tuple
 
 from act.analyze import _extract_json
 from act.executor import _runner_env
-from act.lib import analytics, config, failures, sanitize
+from act.lib import analytics, config, failures, platform, sanitize
 # cron/launchd PATH 兜底（radar.py 事故注）— single claude-bin resolution path.
 from act.radar import _claude_bin
 
@@ -289,6 +289,7 @@ def _default_runner(prompt: str) -> subprocess.CompletedProcess:
         text=True, encoding="utf-8", errors="replace",
         timeout=ASK_TIMEOUT,
         env=_runner_env(),
+        **platform.no_window(),
     )
 
 

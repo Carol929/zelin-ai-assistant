@@ -36,7 +36,7 @@ import subprocess
 from pathlib import Path
 from typing import Callable, Optional
 
-from act.lib import analytics, config, failures, sanitize
+from act.lib import analytics, config, failures, platform, sanitize
 
 # Read/search-only Slack MCP tool group — single source of truth is the radar
 # fallback's red-line list (never add write tools THERE either).
@@ -115,6 +115,7 @@ def _default_runner(prompt: str) -> subprocess.CompletedProcess:
         text=True, encoding="utf-8", errors="replace",
         timeout=TIMEOUT_S,
         env=_runner_env(),
+        **platform.no_window(),
     )
 
 

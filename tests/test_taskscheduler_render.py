@@ -123,8 +123,9 @@ class RenderTemplatesTestCase(unittest.TestCase):
             self.assertEqual(etl.text, "PT0S", name)
 
     def test_resident_tasks_exec_the_right_modules(self):
-        self.assertIn("-m act.actd", _args(self.rendered["zelin-actd.xml"]))
-        self.assertIn("-m act.webui", _args(self.rendered["zelin-webui.xml"]))
+        # the module is winlaunch's TARGET now, not python's -m argument
+        self.assertTrue(_args(self.rendered["zelin-actd.xml"]).endswith("act.actd"))
+        self.assertTrue(_args(self.rendered["zelin-webui.xml"]).endswith("act.webui"))
 
     def test_periodic_tasks_repeat_at_the_right_interval_no_restart(self):
         for name, (module, interval) in PERIODIC.items():
@@ -137,7 +138,7 @@ class RenderTemplatesTestCase(unittest.TestCase):
             self.assertEqual(rep.find(f"{NS}Interval").text, interval, name)
             self.assertIsNone(root.find(f"{NS}Settings/{NS}RestartOnFailure"),
                               name)
-            self.assertIn("-m %s" % module, _args(self.rendered[name]), name)
+            self.assertIn(" %s" % module, _args(self.rendered[name]), name)
 
     def test_periodic_radars_pass_once(self):
         for name in ("zelin-gmail-radar.xml", "zelin-slack-radar.xml",
@@ -152,17 +153,40 @@ class RenderTemplatesTestCase(unittest.TestCase):
             self.assertEqual(mip.text, "IgnoreNew", name)
 
     def test_claude_dir_prepended_first_on_every_task_path(self):
+        # act.lib.winlaunch takes it as argv[2] and prepends it to PATH there,
+        # exactly as the old powershell one-liner did with $env:PATH.
         for name, text in self.rendered.items():
             args = _args(text)
-            self.assertIn("$env:PATH='%s;'+$env:PATH" % CLAUDE_DIR, args, name)
+            self.assertIn('"%s"' % CLAUDE_DIR, args, name)
+            self.assertIn("-m act.lib.winlaunch", args, name)
 
     def test_every_task_sets_home_and_workdir(self):
         for name, text in self.rendered.items():
             root = ET.fromstring(text)
             args = _args(text)
-            self.assertIn("$env:AIASSISTANT_HOME='%s'" % REPO, args, name)
+            self.assertIn('"%s"' % REPO, args, name)
             wd = root.find(f"{NS}Actions/{NS}Exec/{NS}WorkingDirectory").text
             self.assertEqual(wd, REPO, name)
+
+    def test_tasks_run_console_free_pythonw(self):
+        """Every fire used to pop a black console window on the desktop:
+        powershell.exe and python.exe are both console-subsystem programs, and
+        the radars repeat every 3/5/30 minutes. pythonw.exe is the same
+        interpreter built against the GUI subsystem — no console is ever
+        allocated, so nothing can flash."""
+        for name, text in self.rendered.items():
+            root = ET.fromstring(text)
+            cmd = root.find(f"{NS}Actions/{NS}Exec/{NS}Command").text
+            self.assertTrue(cmd.endswith("pythonw.exe"), "%s: %s" % (name, cmd))
+            self.assertNotIn("powershell", _args(text).lower(), name)
+
+    def test_pythonw_is_derived_never_invented(self):
+        self.assertEqual(ts.pythonw_for(PY), PY[:-len("python.exe")] + "pythonw.exe")
+        self.assertEqual(ts.pythonw_for(r"C:\Py\python3.exe"), r"C:\Py\pythonw3.exe")
+        # anything that is not a python.exe falls through unchanged, so the
+        # renderer can never point a task at a file that does not exist
+        self.assertEqual(ts.pythonw_for("/usr/bin/python3"), "/usr/bin/python3")
+        self.assertEqual(ts.pythonw_for(r"C:\x\py.exe"), r"C:\x\py.exe")
 
 
 class RenderCliTestCase(unittest.TestCase):

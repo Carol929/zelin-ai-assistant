@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 from typing import Any, Optional
 
-from act.lib import config, failures, titles
+from act.lib import config, failures, platform, titles
 from act.lib.agent_states import _BLOCKED_STATES, _DONE_STATES, _RUNNING_STATES
 from act.lib.registry import Requirement, State, load_all, load_archived
 
@@ -127,6 +127,7 @@ def _run_claude_agents() -> list[dict]:
             capture_output=True,
             text=True, encoding="utf-8", errors="replace",
             timeout=30,
+            **platform.no_window(),
         )
     except (OSError, subprocess.SubprocessError):
         return []

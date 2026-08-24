@@ -55,8 +55,31 @@ TOKEN_CLAUDE_BIN_DIR = "@CLAUDE_BIN_DIR@"  # nosec B105 - template placeholder, 
 # (whose token do we run under). Verified on a real box: unelevated
 # registration succeeds with it and fails without it.
 TOKEN_USER_ID = "@USER_ID@"  # nosec B105 - template placeholder, not a secret
+# @PYTHONW@ is DERIVED from @PYTHON@, not passed in: the console-free twin of
+# the pinned interpreter (python.exe -> pythonw.exe). It is what actually keeps
+# a black window from flashing on the desktop every time a radar fires; see the
+# comment in the templates' <Exec> block. Derived rather than configured so it
+# can never drift from the interpreter runtime.json pins.
+TOKEN_PYTHONW = "@PYTHONW@"  # nosec B105 - template placeholder, not a secret
 
-_TOKENS = (TOKEN_PYTHON, TOKEN_REPO_ROOT, TOKEN_CLAUDE_BIN_DIR, TOKEN_USER_ID)
+
+def pythonw_for(python: str) -> str:
+    r"""The GUI-subsystem twin of ``python``; unchanged if it has no such name.
+
+    Only the trailing basename is rewritten, so a path that merely CONTAINS
+    "python.exe" (a venv dir called ``python.exe-backup\``) is untouched.
+    Anything that is not a python.exe (a launcher, a shim, a POSIX path used by
+    the render tests) falls through unchanged rather than inventing a file that
+    is not there.
+    """
+    for suffix, repl in (("python3.exe", "pythonw3.exe"), ("python.exe", "pythonw.exe")):
+        if python.lower().endswith(suffix):
+            return python[: -len(suffix)] + repl
+    return python
+
+
+_TOKENS = (TOKEN_PYTHON, TOKEN_REPO_ROOT, TOKEN_CLAUDE_BIN_DIR, TOKEN_USER_ID,
+           TOKEN_PYTHONW)
 
 # Task Scheduler folder every task is registered under (install.ps1 -TaskPath,
 # doctor's schtasks filter). schtasks reports full names as "\ZelinAIAssistant\<leaf>".
@@ -94,6 +117,7 @@ def render(template_text: str, python: str, repo_root: str,
         TOKEN_REPO_ROOT: repo_root,
         TOKEN_CLAUDE_BIN_DIR: claude_bin_dir,
         TOKEN_USER_ID: user_id,
+        TOKEN_PYTHONW: pythonw_for(python),
     }
     out = template_text
     for token, value in subs.items():

@@ -33,7 +33,7 @@ import yaml
 
 from act.analyze import _extract_json
 from act.executor import _runner_env, _transcript_cwd
-from act.lib import analytics, config, sanitize
+from act.lib import analytics, config, platform, sanitize
 from act.lib.registry import Requirement, load
 # cron/launchd PATH 兜底（radar.py 事故注）— single claude-bin resolution path.
 from act.radar import _claude_bin
@@ -207,9 +207,11 @@ def _worktree_git_text(cwd) -> Optional[str]:
         if p is None or not p.is_dir():
             return None
         log = subprocess.run(["git", "log", "--oneline", "-5"], cwd=str(p),
-                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15)
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15,
+                             **platform.no_window())
         diff = subprocess.run(["git", "diff", "--stat"], cwd=str(p),
-                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15,
+                              **platform.no_window())
     except (OSError, subprocess.SubprocessError):
         return None
     parts: list = []
@@ -328,6 +330,7 @@ def _default_runner(prompt: str) -> subprocess.CompletedProcess:
         text=True, encoding="utf-8", errors="replace",
         timeout=CLAUDE_TIMEOUT,
         env=_runner_env(),
+        **platform.no_window(),
     )
 
 

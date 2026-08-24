@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from act import radar
-from act.lib import analytics, config, health, registry, sanitize, secrets
+from act.lib import analytics, config, health, platform, registry, sanitize, secrets
 
 IMAP_HOST = "imap.gmail.com"
 DEFAULT_APP_PASSWORD_PATH = "~/Desktop/Keys/gmail-app-password.txt"  # nosec B105 - file PATH, not a secret
@@ -302,6 +302,7 @@ def _default_extractor(prompt: str) -> subprocess.CompletedProcess:
         text=True, encoding="utf-8", errors="replace",
         timeout=180,
         env=_runner_env(),
+        **platform.no_window(),
     )
 
 

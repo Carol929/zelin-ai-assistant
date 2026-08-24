@@ -50,7 +50,7 @@ import subprocess
 from typing import Callable, Optional
 
 from act import analyze
-from act.lib import analytics, config, match_corpus, registry, sanitize
+from act.lib import analytics, config, match_corpus, platform, registry, sanitize
 
 _VALID_ACTIONS = ("new_proposal", "relates_to", "ignore")
 _VALID_TIERS = ("T0", "T1", "T2")
@@ -237,6 +237,7 @@ def _default_extractor(prompt: str) -> subprocess.CompletedProcess:
         text=True, encoding="utf-8", errors="replace",
         timeout=300,
         env=_runner_env(),
+        **platform.no_window(),
     )
 
 

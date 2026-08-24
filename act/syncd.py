@@ -942,7 +942,8 @@ def _open_file(path: str) -> None:
         return
     try:
         subprocess.run(["open", path], check=False,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       **platform.no_window())
     except Exception:  # noqa: BLE001 - opening the preview must never fail --pair
         pass
 

@@ -75,7 +75,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from act import radar
-from act.lib import analytics, config, health, registry, sanitize, secrets
+from act.lib import analytics, config, health, platform, registry, sanitize, secrets
 
 SLACK_API = "https://slack.com/api/"
 STATE_FILE = "slack_radar.json"        # per-channel last-seen ts markers
@@ -305,6 +305,7 @@ def _default_extractor(prompt: str) -> subprocess.CompletedProcess:
         text=True, encoding="utf-8", errors="replace",
         timeout=180,
         env=_runner_env(),
+        **platform.no_window(),
     )
 
 
@@ -424,6 +425,7 @@ def _default_mcp_runner(prompt: str) -> subprocess.CompletedProcess:
         text=True, encoding="utf-8", errors="replace",
         timeout=300,
         env=_runner_env(),
+        **platform.no_window(),
     )
 
 
@@ -473,6 +475,7 @@ def _probe_slack_mcp() -> bool:
         proc = subprocess.run(
             [_claude_bin(), "mcp", "list"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, env=_runner_env(),
+            **platform.no_window(),
         )
         if getattr(proc, "returncode", 1) != 0:
             return False
@@ -654,11 +657,13 @@ def _extract_frames(video: Path, outdir: Path,
                 [ffmpeg, "-y", "-i", str(video), "-vf", "fps=1",
                  "-frames:v", str(max_frames), str(outdir / "frame_%02d.jpg")],
                 capture_output=True, timeout=300,
+                **platform.no_window(),
             )
         else:
             subprocess.run(
                 [grab, str(video), str(outdir), str(max_frames)],
                 capture_output=True, timeout=300,
+                **platform.no_window(),
             )
     except (OSError, subprocess.SubprocessError):
         return []

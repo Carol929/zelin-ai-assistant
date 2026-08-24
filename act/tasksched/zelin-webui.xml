@@ -70,8 +70,17 @@
   </Settings>
   <Actions Context="Author">
     <Exec>
-      <Command>powershell.exe</Command>
-      <Arguments>-NoProfile -NonInteractive -Command "$env:AIASSISTANT_HOME='@REPO_ROOT@'; $env:PATH='@CLAUDE_BIN_DIR@;'+$env:PATH; &amp; '@PYTHON@' -m act.webui"</Arguments>
+      <!-- pythonw.exe, NOT powershell.exe + python.exe. Both of those are
+           console-subsystem programs, so every single fire popped a black
+           window on the user's desktop; with the radars repeating every
+           3/5/30 minutes that is a window flashing several times an hour,
+           forever. pythonw is the same interpreter built against the GUI
+           subsystem: no console is ever allocated, so nothing can flash.
+           act.lib.winlaunch does the two env assignments the powershell
+           wrapper existed for (AIASSISTANT_HOME, and the claude dir first on
+           PATH) before handing off to the real module. -->
+      <Command>@PYTHONW@</Command>
+      <Arguments>-m act.lib.winlaunch "@REPO_ROOT@" "@CLAUDE_BIN_DIR@" act.webui</Arguments>
       <WorkingDirectory>@REPO_ROOT@</WorkingDirectory>
     </Exec>
   </Actions>

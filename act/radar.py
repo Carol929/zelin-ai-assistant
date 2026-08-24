@@ -276,6 +276,7 @@ def _run_extract(note_text: str, runner=None) -> str:
                       # (2026-07-22 replay: 32KB note = 277s success) — 300 sat
                       # mid-distribution and manufactured chronic timeouts
         env=_runner_env(),
+        **platform.no_window(),
     )
     if proc.returncode != 0:
         raise RuntimeError(

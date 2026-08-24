@@ -64,6 +64,7 @@ def _git(target: Path, *args: str, timeout: int = 30) -> subprocess.CompletedPro
         capture_output=True,
         text=True, encoding="utf-8", errors="replace",
         timeout=timeout,
+        **platform.no_window(),
     )
 
 
@@ -138,6 +139,7 @@ def ensure_repo(target: Path, cfg: config.Config) -> None:
                 capture_output=True,
                 text=True, encoding="utf-8", errors="replace",
                 timeout=120,
+                **platform.no_window(),
             )
         except (OSError, subprocess.SubprocessError):
             pass  # stay local
@@ -491,6 +493,7 @@ def _default_runner(prompt: str, cwd: Path, name: Optional[str] = None,
         text=True, encoding="utf-8", errors="replace",
         timeout=120,
         env=_runner_env(),
+        **platform.no_window(),
     )
 
 
@@ -538,6 +541,7 @@ def _newest_session_for_cwd(cwd: str,
         proc = subprocess.run(
             [_claude_bin(), "agents", "--json", "--all"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+            **platform.no_window(),
         )
         data = json.loads(proc.stdout) if proc.stdout.strip() else []
     except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
@@ -810,6 +814,7 @@ def resume(
                 text=True, encoding="utf-8", errors="replace",
                 timeout=120,
                 env=_runner_env(),
+                **platform.no_window(),
             )
 
     try:
@@ -1273,6 +1278,7 @@ def _agent_info(sid: str) -> dict:
         proc = subprocess.run(
             [_claude_bin(), "agents", "--json", "--all"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+            **platform.no_window(),
         )
         data = json.loads(proc.stdout) if proc.stdout.strip() else []
     except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
@@ -1307,7 +1313,8 @@ def stop_session(session_id: str, info: Optional[dict] = None) -> bool:
         return False
     short = str(session_id).split("-")[0]
     subprocess.run([_claude_bin(), "stop", short],
-                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+                   **platform.no_window())
     time.sleep(2)
     return True
 
@@ -1406,6 +1413,7 @@ def rework(
                 text=True, encoding="utf-8", errors="replace",
                 timeout=120,
                 env=_runner_env(),
+                **platform.no_window(),
             )
 
     try:
@@ -1528,6 +1536,7 @@ def answer(
                 text=True, encoding="utf-8", errors="replace",
                 timeout=120,
                 env=_runner_env(),
+                **platform.no_window(),
             )
 
     try:
@@ -1659,6 +1668,7 @@ def brief(
                 text=True, encoding="utf-8", errors="replace",
                 timeout=120,
                 env=_runner_env(),
+                **platform.no_window(),
             )
 
     try:

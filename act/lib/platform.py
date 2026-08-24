@@ -11,7 +11,10 @@ OS that is always present (PowerShell toast, schtasks, os.startfile) with no
 pip dependency.
 
 NOT here on purpose:
-  - anything already portable: claude / git / gh subprocess calls.
+  - anything already portable: claude / git / gh subprocess calls. Their
+    ARGUMENTS are portable; the one thing that is not is whether spawning them
+    pops a console window on the desktop, which ``no_window()`` below answers
+    for every call site in one place.
 
 The three *effect* functions are best-effort and NEVER raise — a failed
 notification or reveal must not break the daemon loop (the posture
@@ -79,8 +82,42 @@ def is_windows() -> bool:
     return sys.platform.startswith("win")
 
 
+# CreateProcess dwCreationFlags CREATE_NO_WINDOW (winbase.h). NOT exported by
+# CPython's subprocess on every version we support, so it is spelled out here
+# rather than imported.
+CREATE_NO_WINDOW = 0x08000000
+
+
+def no_window() -> dict:
+    """subprocess kwargs that keep a child from allocating a console window.
+
+    On Windows, "does a console window appear" is decided by the CHILD's PE
+    subsystem, not by whether its output is redirected. ``claude.exe``,
+    ``git.exe``, ``gh.exe`` and ``python.exe`` are all console-subsystem
+    programs, so when a parent that owns no console spawns one, Windows
+    allocates a brand-new console *for it* — and a console it allocated is a
+    visible window. That is exactly the state the scheduled tasks run in
+    (``pythonw.exe``, GUI subsystem, deliberately console-free), so every
+    claude/git/gh call the daemons make used to flash a black window on the
+    desktop. With the radars repeating every 3/5/30 minutes, forever.
+
+    CREATE_NO_WINDOW says "run it with a console, but do not give that console
+    a window". It is safe to apply blindly HERE because every subprocess call
+    in this tree is fully redirected (``capture_output=True``, or explicit
+    ``stdout=``/``stderr=``/``stdin=DEVNULL``): no caller reads a child's
+    output off an inherited terminal, so suppressing the window cannot hide
+    anything a human would otherwise have seen. tests/test_no_console_window.py
+    enforces both halves of that invariant.
+
+    Returns ``{}`` off Windows: ``creationflags`` is Windows-only and a
+    non-zero value raises ValueError on POSIX.
+    """
+    return {"creationflags": CREATE_NO_WINDOW} if is_windows() else {}
+
+
 def _run(argv: List[str], timeout: float) -> subprocess.CompletedProcess:
-    return subprocess.run(argv, capture_output=True, text=True, errors="replace", timeout=timeout)
+    return subprocess.run(argv, capture_output=True, text=True, errors="replace",
+                          timeout=timeout, **no_window())
 
 
 def atomic_replace(src, dst, attempts: int = _REPLACE_ATTEMPTS,

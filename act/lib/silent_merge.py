@@ -36,7 +36,7 @@ import uuid
 from pathlib import Path
 from typing import Optional
 
-from act.lib import analytics, config, registry, sanitize
+from act.lib import analytics, config, platform, registry, sanitize
 
 try:  # merge_review supplies the runner pipeline (claude -p + JSON extract)
     from act import merge_review as _mr
@@ -135,7 +135,8 @@ def request(primary_id: str, secondary_id: str) -> Optional[str]:
                 stdin=subprocess.DEVNULL,
                 stdout=fh,
                 stderr=fh,
-                start_new_session=True,  # detached — never waited on
+                start_new_session=True,  # detached — never waited on,
+                **platform.no_window(),
             )
     except Exception as e:  # noqa: BLE001 - launch failure must not hang
         _finish(sid, "failed", error=f"judge launch failed: {e}")

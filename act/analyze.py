@@ -21,7 +21,7 @@ import json
 import subprocess
 from typing import Callable, Optional
 
-from act.lib import analytics, config, sanitize
+from act.lib import analytics, config, platform, sanitize
 from act.lib.registry import Requirement, State, load, save
 # Reuse the executor's single key-resolution path — do NOT duplicate the
 # ANTHROPIC_API_KEY-from-~/.config fallback with divergent logic.
@@ -211,6 +211,7 @@ def _default_runner(prompt: str) -> subprocess.CompletedProcess:
         text=True, encoding="utf-8", errors="replace",
         timeout=420,  # agent may make multiple tool round-trips
         env=_runner_env(),
+        **platform.no_window(),
     )
 
 
