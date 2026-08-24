@@ -118,9 +118,9 @@ bash install.sh                      # 依赖检查 → 构建装 app → launch
 |---|---|
 | macOS 14+ | **完整产品**——菜单栏 app、launchd/cron 定时、屏幕录制 ingest、Slack/Gmail 雷达 |
 | Linux | **核心已可移植,欢迎认领移植**——headless 流水线(雷达、`actd`、执行器)是纯 Python,完整测试套件在 ubuntu CI 上全绿;还缺 systemd 服务接线、ingest 链和 UI。移植地图与第一个里程碑:[docs/PORTING.md](docs/PORTING.md) |
-| Windows | **核心已可移植,欢迎认领移植**——与 Linux 相同(暂无 CI 覆盖);Task Scheduler 对照表见 [docs/PORTING.md](docs/PORTING.md) |
+| Windows | **v1 beta:headless + Web 面板**——`install.ps1` 注册六个 Task Scheduler 任务,常驻进程、雷达和体检都已在真机上确认在跑;浏览器里的完整审批点击流尚未验证。屏幕 ingest 与菜单栏 app 暂缓。范围见 [docs/WINDOWS.md](docs/WINDOWS.md);要装机照着 [docs/WINDOWS_CHECKLIST.md](docs/WINDOWS_CHECKLIST.md) 一条条走 |
 
-Slack 雷达(含 self-DM 快速捕获)是跨平台的捕获入口;审批统一在 Mac App 里做。
+Slack 雷达(含 self-DM 快速捕获)是跨平台的捕获入口;审批在 Mac App 里做,Windows 上在本机 Web 面板里做。
 
 ## 功能特性
 
@@ -179,6 +179,7 @@ Slack 雷达(含 self-DM 快速捕获)是跨平台的捕获入口;审批统一�
 | [docs/PRIVACY.md](docs/PRIVACY.md) / [SECURITY.md](SECURITY.md) | 数据出境清单 / 漏洞上报 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 路线图:进行中 / 下一步 / 以后 |
 | [docs/PORTING.md](docs/PORTING.md) | Windows/Linux 移植地图:今天哪些已可移植、OS seam、服务管理器对照表、第一个里程碑 |
+| [docs/WINDOWS.md](docs/WINDOWS.md) / [docs/WINDOWS_CHECKLIST.md](docs/WINDOWS_CHECKLIST.md) | Windows v1 范围(能用什么、缺什么)/ 真机装机的逐条打勾清单 |
 | [CHANGELOG.md](CHANGELOG.md) | 人类可读的版本历史 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) / [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | 贡献指南 / 社区行为准则 |
 | [docs/LICENSE-FAQ.md](docs/LICENSE-FAQ.md) | FSL-1.1-MIT 实务问答:公司内能不能用、什么算竞争用途、满 2 年转 MIT |
