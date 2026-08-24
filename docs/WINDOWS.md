@@ -4,8 +4,14 @@ This is the concrete "what actually runs on Windows today" doc, the mirror of
 [LINUX.md](LINUX.md). The general port map lives in [PORTING.md](PORTING.md);
 this page is the honest v1 scope for a Windows box, what is deferred, and
 exactly which parts still need a real Windows machine to validate (friends test
-+ PR — this was built and CI-checked on macOS, so the items under **Needs a
-real Windows machine** are unproven here).
++ PR — this was built and CI-checked on macOS, and the items under **Needs a
+real Windows machine** carry their current status one by one).
+
+> **Setting one up right now?** Walk
+> [WINDOWS_CHECKLIST.md](WINDOWS_CHECKLIST.md) instead — the same ground as a
+> tick-box list, one command and one "what you should see" per line, with the
+> known traps and their fixes in a symptom table. This page is the reference;
+> that page is the procedure.
 
 ## What v1 Windows does
 
@@ -113,27 +119,44 @@ schtasks /Query /TN \ZelinAIAssistant\actd /V /FO LIST
 ## Needs a real Windows machine (friend test + PR)
 
 Everything below was written to spec and is CI-validated only for its
-pure-Python / XML-rendering parts. The runtime behavior has **not** been
-exercised on Windows here — please test and PR fixes:
+pure-Python / XML-rendering parts. Most of it has since been exercised on one
+real Windows 11 box (zh-CN, Python 3.13) — the per-item notes say which — but
+that is one machine, so please test and PR fixes.
+
+[WINDOWS_CHECKLIST.md](WINDOWS_CHECKLIST.md) turns every item below into a
+tick-box with a command, and its Appendix B records which ones have since been
+confirmed on a real box and which are still open.
 
 - **`Register-ScheduledTask` actually loading the XML**, and the `LogonTrigger`
   firing `actd`/`webui` at logon, the `Repetition` interval firing the radars.
+  *(Registration and `Repetition` confirmed on a real box; the `LogonTrigger`
+  half still needs a reboot to prove — checklist 4.7.)*
 - **`RestartOnFailure` really restarting `actd`/`webui` after a crash.** Task
-  Scheduler only restarts a task it considers *failed* (nonzero exit) — this is
-  a **weaker guarantee** than launchd `KeepAlive` / systemd `Restart=always`. A
-  resident daemon that exits 0 will NOT be restarted; validate the real crash /
-  restart behavior and tune the settings if needed.
+  Scheduler only restarts a task it considers *failed* (nonzero exit), which
+  would be a **weaker guarantee** than launchd `KeepAlive` / systemd
+  `Restart=always`. **Measured on a real box, and the answer is better than
+  that**: the keepalive is not `RestartOnFailure` at all, it is the 1-minute
+  `<TimeTrigger>` plus `MultipleInstancesPolicy=IgnoreNew` — alive, the fire is
+  skipped (it records `0x800710E0`, "the operator or administrator has refused
+  the request"); dead, it starts again, regardless of exit code. A killed `actd`
+  came back in 11 seconds. Checklist 4.6 reproduces it.
 - **The toast really firing** (the WinRT `ToastNotificationManager` path via
   PowerShell), including on Windows versions where it needs a registered AppID.
+  *(`notify_user()` returned `True` and the toast appeared on the box above;
+  the registered-AppID versions are still untested — checklist 6.1.)*
 - **The daemon resolving `claude` under the Task Scheduler minimal env/PATH**
   (the #3 risk — the PATH-prepend guard above). This class of bug bit macOS
   twice; the first real install may show "radar no output / dispatch failed"
-  until the PATH is right.
+  until the PATH is right. *(Confirmed on a real box: `act.doctor` reports
+  `daemon claude: ... - same as your login shell` — checklist 4.3.)*
 - **The web dashboard** in a real browser (the API layer + token/Origin defense
-  are unit-tested; the end-to-end click-through is not).
-- **`os.startfile`** behavior for `open_path()`.
-- **`install.ps1` end to end** — it is syntactically sane and statically checked
-  but has never been executed on Windows.
+  are unit-tested; the end-to-end click-through is not). *(The page serves
+  HTTP 200 on the box above; the click-through is still unproven —
+  checklist 5.1–5.3.)*
+- **`os.startfile`** behavior for `open_path()`. *(Still unproven.)*
+- **`install.ps1` end to end** — it was syntactically sane and statically
+  checked long before it was ever executed. *(Since run end to end on a real
+  box; the five blockers that surfaced are fixed — checklist 3.1.)*
 
 ## What is CI-validated (no Windows machine needed)
 

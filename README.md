@@ -118,9 +118,9 @@ On first launch the app opens a bilingual **permissions & setup page**: one scre
 |---|---|
 | macOS 14+ | **Full product** — menu-bar app, launchd/cron scheduling, screen-capture ingest, Slack/Gmail radars |
 | Linux | **Core is portable, port wanted** — the headless pipeline (radars, `actd`, executor) is pure Python and its full test suite runs green on ubuntu CI; service wiring (systemd units), an ingest chain, and a UI are unbuilt. Map + first milestone: [docs/PORTING.md](docs/PORTING.md) |
-| Windows | **Core is portable, port wanted** — same story as Linux (minus CI coverage so far); Task Scheduler equivalents in [docs/PORTING.md](docs/PORTING.md) |
+| Windows | **v1 beta, headless + web dashboard** — `install.ps1` registers the six Task Scheduler tasks and the full card lifecycle runs end to end (radar → approve → executor → draft PR); screen ingest and the menu-bar app are deferred. Scope: [docs/WINDOWS.md](docs/WINDOWS.md). Setting one up: [docs/WINDOWS_CHECKLIST.md](docs/WINDOWS_CHECKLIST.md) |
 
-The Slack radar (incl. self-DM quick capture) is the cross-platform capture surface; approvals happen in the Mac app.
+The Slack radar (incl. self-DM quick capture) is the cross-platform capture surface; approvals happen in the Mac app, or in the local web dashboard on Windows.
 
 ## Features
 
@@ -180,6 +180,7 @@ More questions — use at work, forks, what counts as competing use, per-release
 | [docs/PRIVACY.md](docs/PRIVACY.md) / [SECURITY.md](SECURITY.md) | data egress inventory / vulnerability reporting |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | what's in progress, next, and later |
 | [docs/PORTING.md](docs/PORTING.md) | Windows/Linux porting map: what's portable today, the OS seam, service-manager equivalents, first milestone |
+| [docs/WINDOWS.md](docs/WINDOWS.md) / [docs/WINDOWS_CHECKLIST.md](docs/WINDOWS_CHECKLIST.md) | Windows v1 scope (what works, what's deferred) / the tick-box setup checklist for a real Windows box |
 | [CHANGELOG.md](CHANGELOG.md) | human-readable release history |
 | [CONTRIBUTING.md](CONTRIBUTING.md) / [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | how to contribute / community standards |
 | [docs/LICENSE-FAQ.md](docs/LICENSE-FAQ.md) | FSL-1.1-MIT in practice: company use, competing use, the 2-year MIT conversion |
