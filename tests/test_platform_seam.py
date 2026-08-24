@@ -4,8 +4,9 @@ Companion to tests/test_platform.py; this file focuses on the parts a Linux /
 Windows port hangs off (docs/LINUX.md, docs/WINDOWS.md):
 
   * service_list_text() shells `systemctl --user list-units` (Linux) /
-    `schtasks /query /fo LIST /v` (Windows) — the text act.doctor's systemd /
-    schtasks branch parses; argv shape + robustness pinned here;
+    `Get-ScheduledTask` (Windows, with a `schtasks /query /fo LIST /v`
+    fallback) — the text act.doctor's systemd / schtasks branch parses;
+    argv shape + robustness + LOCALE independence pinned here;
   * notify_user() builds the exact `notify-send` argv (Linux) / a
     `powershell` WinRT-toast argv (Windows), and never raises when the binary
     is missing / the runner fails.
@@ -40,6 +41,29 @@ class _FakeRunner:
             raise self.raises
         return subprocess.CompletedProcess(args=argv, returncode=self.returncode,
                                            stdout=self.stdout, stderr=self.stderr)
+
+
+class _ScriptedRunner:
+    """Injectable runner that answers per program name.
+
+    service_list_text() on Windows now tries two different commands, so a
+    single fixed stdout cannot express "the cmdlet is missing but schtasks
+    works" — the exact case the fallback exists for.
+    """
+
+    def __init__(self, stdout_by_prog, stderr=None, raises=None):
+        self.calls = []
+        self._stdout = stdout_by_prog
+        self._stderr = stderr or {}
+        self._raises = raises or {}
+
+    def __call__(self, argv, timeout):
+        self.calls.append((argv, timeout))
+        prog = argv[0]
+        if prog in self._raises:
+            raise self._raises[prog]
+        return subprocess.CompletedProcess(
+            argv, 0, self._stdout.get(prog, ""), self._stderr.get(prog, ""))
 
 
 class LinuxServiceListTestCase(unittest.TestCase):
@@ -109,21 +133,60 @@ class WindowsServiceListTestCase(unittest.TestCase):
         self.assertTrue(platform.is_windows())
         self.assertFalse(platform.is_darwin())
 
-    def test_argv_is_schtasks_query_list_verbose(self):
-        runner = _FakeRunner(stdout="TaskName: \\ZelinAIAssistant\\actd\n")
+    def test_primary_listing_is_get_scheduledtask_not_schtasks(self):
+        """schtasks LOCALIZES its field names, and that silently blinded the
+        whole Windows service check. On a Chinese box the blocks come back as
+        "任务名: \\ZelinAIAssistant\\actd" — right values, translated keys — so
+        act.doctor's parser built an empty table and reported all six tasks
+        "not registered with Task Scheduler" while they were demonstrably
+        running. Nothing on an en-US CI runner can reproduce it.
+        Get-ScheduledTask returns objects: property names are API, not UI
+        text, and State's members (Ready/Running/Disabled) read the same in
+        every UI language."""
+        runner = _ScriptedRunner({"powershell": "TaskName: \\ZelinAIAssistant\\actd\n"})
         platform.service_list_text(runner=runner)
         (argv, timeout), = runner.calls
-        self.assertEqual(argv, ["schtasks", "/query", "/fo", "LIST", "/v"])
-        self.assertEqual(timeout, 10)
+        self.assertEqual(argv[:4],
+                         ["powershell", "-NoProfile", "-NonInteractive", "-Command"])
+        self.assertIn("Get-ScheduledTask", argv[4])
+        self.assertEqual(timeout, 30)
 
-    def test_combines_stdout_and_stderr(self):
-        runner = _FakeRunner(stdout="TaskName: \\ZelinAIAssistant\\actd\n",
-                             stderr="WARNING: something\n")
+    def test_emitted_blocks_keep_the_schtasks_vocabulary_doctor_parses(self):
+        script = platform._WINDOWS_TASKS_PS
+        self.assertIn("'TaskName: '", script)
+        self.assertIn("'Status: '", script)
+        # TaskPath ends in a backslash, so the concatenation is the full task
+        # name act.doctor matches on (\\ZelinAIAssistant\\actd)
+        self.assertIn("$_.TaskPath + $_.TaskName", script)
+        self.assertIn("$_.State", script)
+
+    def test_falls_back_to_schtasks_when_the_cmdlet_is_unavailable(self):
+        """Server Core / very old builds have no ScheduledTasks module.
+        Localized keys beat no listing at all, and on an English box the
+        fallback is exactly right."""
+        runner = _ScriptedRunner({
+            "powershell": "",       # cmdlet missing: nothing usable
+            "schtasks": "TaskName: \\ZelinAIAssistant\\actd\n",
+        })
+        out = platform.service_list_text(runner=runner)
+        self.assertIn("ZelinAIAssistant", out)
+        self.assertEqual([c[0][0] for c in runner.calls], ["powershell", "schtasks"])
+
+    def test_falls_back_when_powershell_itself_raises(self):
+        runner = _ScriptedRunner(
+            {"schtasks": "TaskName: \\ZelinAIAssistant\\actd\n"},
+            raises={"powershell": FileNotFoundError()})
+        self.assertIn("ZelinAIAssistant", platform.service_list_text(runner=runner))
+
+    def test_combines_stdout_and_stderr_in_the_fallback(self):
+        runner = _ScriptedRunner(
+            {"powershell": "", "schtasks": "TaskName: \\ZelinAIAssistant\\actd\n"},
+            stderr={"schtasks": "WARNING: something\n"})
         out = platform.service_list_text(runner=runner)
         self.assertIn("ZelinAIAssistant", out)
         self.assertIn("WARNING", out)
 
-    def test_missing_schtasks_returns_empty_never_raises(self):
+    def test_both_routes_failing_returns_empty_never_raises(self):
         self.assertEqual(platform.service_list_text(
             runner=_FakeRunner(raises=FileNotFoundError())), "")
         self.assertEqual(platform.service_list_text(

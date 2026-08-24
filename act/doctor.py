@@ -123,23 +123,31 @@ def _installed_actd_path_env() -> Optional[str]:
     darwin: ~/Library/LaunchAgents/<label>.plist (<key>PATH</key>).
     linux:  ~/.config/systemd/user/zelin-actd.service (Environment=PATH=).
     windows: `schtasks /query /xml` on the installed actd task. The PATH is not
-    an env stanza there — it lives inside the `powershell -Command` action as a
-    `$env:PATH='<dir>;'+$env:PATH` prepend — but it IS readable, so the guard
-    works on Windows too. docs/WINDOWS.md calls this PATH prepend the #3 port
-    risk; leaving it unverifiable there meant the one check that would catch it
-    reported "actd scheduled task not installed" on a box where actd was
-    running fine, directly contradicting the actd check one line below."""
+    an env stanza there — Task Scheduler has none — it is the second argument
+    handed to act.lib.winlaunch, which prepends it before importing anything
+    (it used to be a `$env:PATH='<dir>;'+$env:PATH` prepend inside a
+    `powershell -Command` action, until powershell.exe turned out to be the
+    thing flashing a console window on every fire). Either way it IS readable,
+    so the guard works on Windows too. docs/WINDOWS.md calls this PATH prepend
+    the #3 port risk; leaving it unverifiable there meant the one check that
+    would catch it reported "actd scheduled task not installed" on a box where
+    actd was running fine, directly contradicting the actd check one line
+    below."""
     if platform.is_windows():
         rc, out = _run(["schtasks", "/query", "/tn", ACTD_TASK, "/xml"])
         if rc != 0 or not out:
             return None
-        m = re.search(r"\$env:PATH\s*=\s*'([^']*)'\s*\+\s*\$env:PATH", out)
+        # -m act.lib.winlaunch "<home>" "<claude_bin_dir>" act.actd
+        m = re.search(r"-m\s+act\.lib\.winlaunch\s+\"[^\"]*\"\s+\"([^\"]*)\"", out)
         if not m:
             return None
-        # the action prepends to the inherited PATH, so the effective search
+        inherited = os.environ.get("PATH", "")
+        if not m.group(1):
+            return inherited      # rendered with no claude dir: no prepend
+        # winlaunch prepends to the inherited PATH, so the effective search
         # order is exactly this: rendered prefix first, then whatever the
         # session already had.
-        return m.group(1).rstrip(os.pathsep) + os.pathsep + os.environ.get("PATH", "")
+        return m.group(1).rstrip(os.pathsep) + os.pathsep + inherited
     if platform.is_darwin():
         plist = Path.home() / "Library" / "LaunchAgents" / (ACTD_LABEL + ".plist")
         try:

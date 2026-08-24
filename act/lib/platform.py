@@ -218,15 +218,60 @@ def open_path(path, runner: Optional[Runner] = None) -> bool:
         return False
 
 
+# Windows task listing, in the LIST shape act.doctor parses, but built from
+# Get-ScheduledTask instead of `schtasks /query /fo LIST /v`.
+#
+# schtasks LOCALIZES its field names. On this machine (Chinese Windows) the
+# blocks come back as "任务名: \ZelinAIAssistant\actd" — the VALUES are right,
+# the KEYS are translated — so a parser looking for "TaskName" builds an empty
+# table and doctor reports all six tasks "not registered with Task Scheduler"
+# while they are demonstrably running. Silent, total, and invisible to any
+# en-US CI runner.
+#
+# The ScheduledTasks cmdlets return objects: property names are part of the
+# API, and State is an enum whose member names (Ready/Running/Disabled/
+# Queued/Unknown) are identical in every UI language. Emitting the same
+# "Field: Value" blocks keeps act.doctor's parser and the schtasks vocabulary
+# it already speaks, and buys locale independence underneath.
+_WINDOWS_TASKS_PS = (
+    "$ErrorActionPreference='Stop';"
+    "Get-ScheduledTask | ForEach-Object {"
+    "  'TaskName: ' + $_.TaskPath + $_.TaskName;"
+    "  'Status: ' + $_.State;"
+    "  '' }"
+)
+
+
+def _windows_service_list(runner: Runner) -> str:
+    """Get-ScheduledTask rendered as LIST blocks; schtasks if that fails.
+
+    The fallback matters on a box where the ScheduledTasks module is absent
+    (Server Core, very old builds): localized keys are still better than no
+    listing at all, and on an English box the fallback is exactly correct.
+    """
+    try:
+        proc = runner(["powershell", "-NoProfile", "-NonInteractive",
+                       "-Command", _WINDOWS_TASKS_PS], 30)
+        out = proc.stdout or ""
+        if "TaskName:" in out:
+            return out
+    except Exception:  # noqa: BLE001 - fall through to schtasks
+        pass
+    proc = runner(["schtasks", "/query", "/fo", "LIST", "/v"], 10)
+    return (proc.stdout or "") + (proc.stderr or "")
+
+
 def service_list_text(runner: Optional[Runner] = None) -> str:
     """The user-session service table as raw text. Never raises.
 
     darwin: ``launchctl list`` (columns: PID / last exit status / label).
     linux: ``systemctl --user list-units --type=service,timer`` (columns:
-    UNIT / LOAD / ACTIVE / SUB / DESCRIPTION). windows: ``schtasks /query /fo
-    LIST /v`` — one verbose block per task (TaskName / Status / Scheduled Task
-    State / ...). act.doctor parses whichever format the current OS produces to
-    tell "running" from "loaded but crashing/failed" from "not registered", and
+    UNIT / LOAD / ACTIVE / SUB / DESCRIPTION). windows: one ``TaskName:`` /
+    ``Status:`` block per task, the shape ``schtasks /query /fo LIST /v``
+    produces, built from Get-ScheduledTask so the field names cannot be
+    translated out from under the parser (see _WINDOWS_TASKS_PS).
+    act.doctor parses whichever format the current OS produces to tell
+    "running" from "loaded but crashing/failed" from "not registered", and
     (as on macOS/linux, where launchctl/systemctl list every label/unit) filters
     the full listing down to OUR tasks by their ``\\ZelinAIAssistant\\`` prefix.
     ``--all`` keeps cleanly-stopped units visible (so doctor can tell "inactive"
@@ -234,17 +279,18 @@ def service_list_text(runner: Optional[Runner] = None) -> str:
     to just the unit rows. Other OSes return "" (doctor then honestly reports
     the agents as not registered); see docs/PORTING.md.
     """
-    if is_darwin():
-        argv = ["launchctl", "list"]
-    elif is_windows():
-        argv = ["schtasks", "/query", "/fo", "LIST", "/v"]
-    elif sys.platform.startswith("linux"):
-        argv = ["systemctl", "--user", "list-units", "--type=service,timer",
-                "--all", "--no-legend", "--no-pager"]
-    else:
-        return ""
+    run = runner or _run
     try:
-        proc = (runner or _run)(argv, 10)
+        if is_windows():
+            return _windows_service_list(run)
+        if is_darwin():
+            argv = ["launchctl", "list"]
+        elif sys.platform.startswith("linux"):
+            argv = ["systemctl", "--user", "list-units", "--type=service,timer",
+                    "--all", "--no-legend", "--no-pager"]
+        else:
+            return ""
+        proc = run(argv, 10)
         return (proc.stdout or "") + (proc.stderr or "")
     except Exception:  # noqa: BLE001
         return ""
