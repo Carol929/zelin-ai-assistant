@@ -118,7 +118,7 @@ On first launch the app opens a bilingual **permissions & setup page**: one scre
 |---|---|
 | macOS 14+ | **Full product** — menu-bar app, launchd/cron scheduling, screen-capture ingest, Slack/Gmail radars |
 | Linux | **Core is portable, port wanted** — the headless pipeline (radars, `actd`, executor) is pure Python and its full test suite runs green on ubuntu CI; service wiring (systemd units), an ingest chain, and a UI are unbuilt. Map + first milestone: [docs/PORTING.md](docs/PORTING.md) |
-| Windows | **v1 beta, headless + web dashboard** — `install.ps1` registers the six Task Scheduler tasks and the full card lifecycle runs end to end (radar → approve → executor → draft PR); screen ingest and the menu-bar app are deferred. Scope: [docs/WINDOWS.md](docs/WINDOWS.md). Setting one up: [docs/WINDOWS_CHECKLIST.md](docs/WINDOWS_CHECKLIST.md) |
+| Windows | **v1 beta, headless + web dashboard** — `install.ps1` registers the six Task Scheduler tasks and the daemons, radars and diagnostics are confirmed running on a real box; the browser click-through of the approval flow is still unproven. Screen ingest and the menu-bar app are deferred. Scope: [docs/WINDOWS.md](docs/WINDOWS.md). Setting one up: [docs/WINDOWS_CHECKLIST.md](docs/WINDOWS_CHECKLIST.md) |
 
 The Slack radar (incl. self-DM quick capture) is the cross-platform capture surface; approvals happen in the Mac app, or in the local web dashboard on Windows.
 

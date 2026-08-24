@@ -118,7 +118,7 @@ bash install.sh                      # 依赖检查 → 构建装 app → launch
 |---|---|
 | macOS 14+ | **完整产品**——菜单栏 app、launchd/cron 定时、屏幕录制 ingest、Slack/Gmail 雷达 |
 | Linux | **核心已可移植,欢迎认领移植**——headless 流水线(雷达、`actd`、执行器)是纯 Python,完整测试套件在 ubuntu CI 上全绿;还缺 systemd 服务接线、ingest 链和 UI。移植地图与第一个里程碑:[docs/PORTING.md](docs/PORTING.md) |
-| Windows | **v1 beta:headless + Web 面板**——`install.ps1` 注册六个 Task Scheduler 任务,整条卡片链路(雷达 → 审批 → 执行器 → 草稿 PR)跑得通;屏幕 ingest 与菜单栏 app 暂缓。范围见 [docs/WINDOWS.md](docs/WINDOWS.md);要装机照着 [docs/WINDOWS_CHECKLIST.md](docs/WINDOWS_CHECKLIST.md) 一条条走 |
+| Windows | **v1 beta:headless + Web 面板**——`install.ps1` 注册六个 Task Scheduler 任务,常驻进程、雷达和体检都已在真机上确认在跑;浏览器里的完整审批点击流尚未验证。屏幕 ingest 与菜单栏 app 暂缓。范围见 [docs/WINDOWS.md](docs/WINDOWS.md);要装机照着 [docs/WINDOWS_CHECKLIST.md](docs/WINDOWS_CHECKLIST.md) 一条条走 |
 
 Slack 雷达(含 self-DM 快速捕获)是跨平台的捕获入口;审批在 Mac App 里做,Windows 上在本机 Web 面板里做。
 

@@ -9,6 +9,16 @@
 Windows PowerShell 5.1 上实测过）。全程**不需要管理员**：任务是当前账户自己的
 （`<UserId>` 已写进模板），不弹 UAC。
 
+**先设一个变量，后面所有命令都用它**，这样这份清单在别人的机器上也照跑不误
+（下文出现的具体路径都是实测那台机器的，仅作示例）：
+
+```powershell
+$REPO = 'C:\Users\carol\Projects\zelin-ai-assistant'   # 换成你自己的 checkout
+cd $REPO
+```
+
+每开一个新 PowerShell 窗口都要重设一次——`$REPO` 不跨会话。
+
 ## 图例
 
 | 标记 | 含义 |
@@ -29,7 +39,7 @@ Windows PowerShell 5.1 上实测过）。全程**不需要管理员**：任务�
 清单跑 `main` 会在第 3 步就对不上。
 
 ```powershell
-cd C:\Users\carol\Projects\zelin-ai-assistant
+cd $REPO
 git branch --show-current
 git log --oneline -1
 git status --short
@@ -68,7 +78,7 @@ Microsoft Store 的转发 shim（路径里带 `WindowsApps\PythonSoftwareFoundat
 
 - [ ] **1.1** `py -3` 能跑，路径记下来
 
-### 1.2 [CI] PyYAML 在**那个** Python 里
+### 1.2 [真机] PyYAML 在**那个** Python 里
 
 ```powershell
 py -3 -c "import yaml; print(yaml.__version__)"
@@ -143,7 +153,7 @@ gh auth status
 ### 2.1 [真机] config.yaml 存在
 
 ```powershell
-cd C:\Users\carol\Projects\zelin-ai-assistant
+cd $REPO
 Test-Path config.yaml
 ```
 
@@ -176,8 +186,10 @@ icacls config\secrets
 **该看到**：只有当前用户一条，形如 `LAPTOP-XXXX\carol:(OI)(CI)(F)`，没有
 `BUILTIN\Users`、没有 `NT AUTHORITY\Authenticated Users`。
 
-**注意**：NTFS 上**没有** POSIX `0600`。doctor 会报
-`anthropic key: ... (NTFS ACL; no POSIX 0600)`，**这是正常的**，不是警告没修好。
+**注意**：NTFS 上**没有** POSIX `0600`。贴好 key 之后（2.4）doctor 会报
+`[ ok ] anthropic key: config/secrets/anthropic-api-key.txt (NTFS ACL; no POSIX 0600)`
+——那是 **ok 行**，不是 warn：Windows 上 doctor 根本不查 mode 位（查了必然误报），
+改看 ACL。看到这行就是对的。
 
 - [ ] **2.3** secrets 目录只有你能读
 
@@ -189,9 +201,8 @@ Task Scheduler 的会话读不到你终端里的订阅登录态（跟 launchd / 
 写（**别用 `Set-Content -Encoding UTF8`，会加 BOM**）：
 
 ```powershell
-$repo = 'C:\Users\carol\Projects\zelin-ai-assistant'
 [System.IO.File]::WriteAllText(
-  "$repo\config\secrets\anthropic-api-key.txt",
+  "$REPO\config\secrets\anthropic-api-key.txt",
   "sk-ant-你的key",
   (New-Object System.Text.UTF8Encoding($false)))
 ```
@@ -231,7 +242,7 @@ py -3 -c "import yaml; c = yaml.safe_load(open('config.yaml', encoding='utf-8'))
 ### 3.1 [真机] 跑 install.ps1
 
 ```powershell
-cd C:\Users\carol\Projects\zelin-ai-assistant
+cd $REPO
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
@@ -267,9 +278,11 @@ powershell -ExecutionPolicy Bypass -File install.ps1 --check
 
 ### 3.3 [真机] 逐行对照 doctor 的输出
 
-这台机器上的实测输出（`--fast` 跳过一次 live claude 调用，快）：
+这台机器上的实测输出（`--fast` 跳过一次 live claude 调用，快）。注意这是**还没做
+2.4 / 2.5** 时的样子，所以有两条 warn：
 
 ```
+act.doctor - home: C:\Users\carol\Projects\zelin-ai-assistant
 [ ok ] AIASSISTANT_HOME: C:\Users\carol\Projects\zelin-ai-assistant
 [ ok ] claude CLI: C:\Users\carol\.local\bin\claude.EXE (2.1.241 (Claude Code))
 [ ok ] daemon claude: ... - same as your login shell        <- 高风险点 4.3 的自动版
@@ -293,11 +306,13 @@ powershell -ExecutionPolicy Bypass -File install.ps1 --check
 15 ok / 2 warn / 0 fail - pipeline looks healthy
 ```
 
-（那两条 warn 就是本清单 2.4 和 2.5 还没做完的地方——doctor 的建议里提到"app's
-Settings window"是 macOS 的说法，Windows 上就是 2.4 那条写文件的命令。）
+（doctor 建议里提到的"app's Settings window"是 macOS 的说法，Windows 上没有那个
+窗口——对应操作就是 2.4 那条写文件的命令。）
 
-**该看到**：`0 fail`。剩下的 warn 通常是 `anthropic key`（你还没贴，见 2.4）和
-`obsidian vault`（路径不存在，见 2.5）——两条都是"你还没配"，不是坏了。
+**该看到**：`0 fail`。上面那两条 warn 都是"你还没配"，不是坏了：
+`anthropic key`（还没贴，见 2.4）和 `obsidian vault`（路径不存在，见 2.5）。
+**2.4 和 2.5 都做完之后这两条会各自变成 `[ ok ]`，warn 计数归零**——如果贴了 key
+之后 `anthropic key` 还是 warn，回 2.4 查 BOM。
 
 **`dispatch` 这行要过一阵才有意义**：它读的是注册表里已有卡片的
 `execution.last_error` / `dispatch_attempts`，只有当某张卡**已经失败 3 次以上**才会
@@ -326,11 +341,11 @@ Get-ScheduledTask -TaskPath '\ZelinAIAssistant\' | Select-Object TaskName, State
 ```
 TaskName         State
 --------         -----
-actd           Running
+actd             Running
 gmail-radar      Ready
 obsidian-radar   Ready
 slack-radar      Ready
-webui          Running
+webui            Running
 weekly-digest    Ready
 ```
 
@@ -366,8 +381,11 @@ systemd unit 里的同一个守卫）。这个守卫错了，症状是**雷达�
 
 ```powershell
 (Get-ScheduledTask -TaskPath '\ZelinAIAssistant\' -TaskName actd).Actions |
-  Select-Object Execute, Arguments
+  Select-Object Execute, Arguments | Format-List
 ```
+
+（`Format-List` 不能省：只选两个属性时 PowerShell 5.1 会按**表格**渲染，而
+`Arguments` 比控制台宽，会被截断——正好把你要核对的那个目录截掉。）
 
 **该看到**：
 
@@ -482,6 +500,7 @@ Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" |
 Get-ScheduledTask -TaskPath '\ZelinAIAssistant\' | Select-Object TaskName, State
 # 然后等满 1 分钟再跑一次：
 Get-ScheduledTask -TaskPath '\ZelinAIAssistant\' | Select-Object TaskName, State
+cd $REPO            # 新开的 shell 起点是 C:\Users\<你>，不 cd 进仓库 -m act.doctor 找不到 act 包
 py -3 -m act.doctor --fast
 ```
 
@@ -546,14 +565,17 @@ traceback。
 
 ### 5.1 [真机] Web 面板能打开
 
-面板 URL 在 webui 的日志第一行：
+面板 URL 由 webui 在启动时打进日志。日志是**追加**的，保活每重启一次就多一行,
+所以要取**最后一条**，不是第一条——取第一条会读到某次早已死掉的实例的端口：
 
 ```powershell
-Get-Content state\webui.tasksched.log -TotalCount 2 -Encoding utf8
+Select-String -Path state\webui.tasksched.log -Pattern 'web dashboard on' |
+  Select-Object -Last 1 | ForEach-Object { $_.Line }
 ```
 
-**该看到**：`... web dashboard on http://127.0.0.1:8787`。端口默认 8787，被占时会
-往后试 10 个，再不行随机端口——**所以别硬记 8787，以日志里那行为准**。
+**该看到**：`... web dashboard on http://127.0.0.1:8787`。端口默认 8787；被占用时
+依次试 8787–8796（共 10 个候选），全占满才退到随机端口——**所以别硬记 8787，
+以日志最后那行为准**。
 
 ```powershell
 Invoke-WebRequest -Uri http://127.0.0.1:8787 -UseBasicParsing | Select-Object StatusCode
@@ -575,7 +597,7 @@ $id = [guid]::NewGuid().ToString()
 $ts = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss')
 $body = @{ action = 'capture'; text = 'windows 清单冒烟测试'; ts = $ts } | ConvertTo-Json -Compress
 [System.IO.File]::WriteAllText(
-  "C:\Users\carol\Projects\zelin-ai-assistant\state\inbox\capture-$id.json",
+  "$REPO\state\inbox\capture-$id.json",
   $body, (New-Object System.Text.UTF8Encoding($false)))
 ```
 
@@ -677,10 +699,10 @@ toast 不是唯一通道，`notify_user()` 失败只返回 `False`，不会中�
 | 3 | 注册任务报 `The task XML is malformed. (1,40)::Error: cannot switch encoding` | XML 声明说 UTF-8，但 Task Scheduler 要 UTF-16（第 40 列正好是 `encoding=` 的位置）。渲染器现在写 UTF-16 并同步改声明（`3ae5ffc`）。 |
 | 4 | 六个任务全部 `Access is denied.` | `<LogonTrigger>` 没带 `<UserId>` = "任何用户登录时"，那是全机任务，要管理员。模板现在在触发器和 principal 两处都填 `@USER_ID@`，普通用户零 UAC 装完（`3ae5ffc`）。 |
 | 5 | 写文件报 `PermissionError` / "文件正被另一个进程使用" | Windows 的 `MoveFileEx` 需要目标的 DELETE 权限，而 CPython 的 `open()` 不带 `FILE_SHARE_DELETE`，所以只要有别人（另一个写者、一个正在读的读者、Defender 正在扫）握着目标文件，`os.replace` 就抛。已由 `platform.atomic_replace()` 带重试收口全部 15 个原子写点（`8fbef2f`）。偶发一次不用管；持续复现看是不是有杀软锁着 `state\`。 |
-| 6 | 端口在 LISTEN，但面板打不开 / 返回 401 | Windows 的 `SO_REUSEADDR` 语义比 POSIX 宽得多：它允许一个进程绑到另一个进程正在监听的端口上，`bind()` 成功、端口回退逻辑因此永不触发，新实例以为自己拿到了 8787，实际还是老实例在应答（而且 token 不是一个）。已在 Windows 上关掉（`e5e87f8`）。先用 4.2 那条 `Win32_Process` 命令确认 `act.webui` 只有一个进程。 |
-| 7 | 雷达跑完 `LastTaskResult=0` 但一张卡都不出；派发失败 | 两个最常见原因，按顺序查：① **PATH 找不到对的 claude**（4.3）；② **子进程输出解码丢失**——`subprocess.run(text=True)` 默认用本地代码页解码，zh-CN 上是 cp936，而 claude/git/gh 都发 UTF-8，解码在 reader 线程里抛异常且**不向上传播**：`run()` 正常返回、`returncode=0`、`stdout` 是**空字符串**。整条链路 rc=0、无报错、什么都不干。已在全部 26 个文本模式调用点显式指定 utf-8（`8fd1771`）。 |
+| 6 | 端口在 LISTEN，但面板打开是空的 / 请求打到了另一个实例 | Windows 的 `SO_REUSEADDR` 语义比 POSIX 宽得多：它允许一个进程绑到另一个进程正在监听的端口上，`bind()` 成功、端口回退逻辑因此永不触发，新实例以为自己拿到了 8787，实际还是老实例在应答。浏览器看到的是"起得好好的、就是不干活"（页面本身不校验 token，token 是服务端注入进 HTML 的）；当时真正炸出 401 的是测试套——它绑在你正在跑的 webui 上，拿着另一个 token 说话。已在 Windows 上关掉（`e5e87f8`）。先用 4.2 那条 `Win32_Process` 命令确认 `act.webui` 只有一个进程。 |
+| 7 | 雷达跑完 `LastTaskResult=0` 但一张卡都不出；派发失败 | 两个最常见原因，按顺序查：① **PATH 找不到对的 claude**（4.3）；② **子进程输出解码丢失**——`subprocess.run(text=True)` 默认用本地代码页解码，zh-CN 上是 cp936，而 claude/git/gh 都发 UTF-8，解码在 reader 线程里抛异常且**不向上传播**：`run()` 正常返回、`returncode=0`、`stdout` 是**空字符串**。整条链路 rc=0、无报错、什么都不干。26 个文本模式调用点里，驱动 claude/git/gh 的那 25 个现在显式用 utf-8；第 26 个（`platform._run`）驱动的是 schtasks 这类 OS 工具，输出本来就是控制台代码页，所以它保留本地编码、只加了 `errors="replace"`（`8fd1771`）。 |
 | 8 | doctor 报所有任务 `not registered`，但 `Get-ScheduledTask` 明明看得到 | `schtasks` 会**本地化字段名**（中文 Windows 上是 `任务名:` 而不是 `TaskName:`），解析器拿到空表。现在改用 `Get-ScheduledTask`（cmdlet 返回对象，属性名是 API 不是 UI 文本）（`0998b32`）。 |
-| 9 | doctor 报 `anthropic key ... (NTFS ACL; no POSIX 0600)` | **正常**。NTFS 没有 POSIX 权限位，`chmod 600` 在这里是空操作，所以 doctor 不查 mode 而是靠 ACL（2.3）。不用修。 |
+| 9 | doctor 输出里出现 `anthropic key ... (NTFS ACL; no POSIX 0600)` | **正常，而且那是 `[ ok ]` 行不是 warn**。NTFS 没有 POSIX 权限位,`chmod 600` 在这里是空操作,所以 doctor 在 Windows 上跳过 mode 检查(否则必然误报),改看 ACL(2.3)。不用修。 |
 | 10 | 控制台或日志里中文变乱码 | 读日志时带 `-Encoding utf8`（4.8）。 |
 | 11 | `LastTaskResult` 是 `267009` 或 `2147946720` | **正常**，分别是"正在运行"和"已有实例、拒绝再起一个"。见 4.5 的表。 |
 
@@ -688,9 +710,16 @@ toast 不是唯一通道，`notify_user()` 失败只返回 `False`，不会中�
 
 ## 附录 B：哪些 CI 已经验过，哪些必须真机
 
-### CI 已验（`.github/workflows/ci.yml` 的 `windows-latest` job）
+### CI 已验（`.github/workflows/ci.yml`）
 
-不用在真机上重验，出问题基本是代码没同步。
+这些逻辑有测试守着，真机上基本只是复核一眼，出问题基本是代码没同步。
+
+**但有一个要知道的前提**：`ci.yml` 里的 `windows-latest` job 目前是
+`continue-on-error: true`（注释写明"INFORMATIONAL for now… 等 Windows 稳定跑绿再关掉"），
+所以 Windows 那一路**跑红也不会挡 PR**。下面这些测试真正被强制执行是靠
+ubuntu / macOS 两个 job（它们是纯字符串 / 纯 Python 逻辑，跨平台结果一致）。
+换句话说：这些项**不是"Windows 上验过了"**，而是**"逻辑验过了，Windows 特有的
+运行时行为仍然要靠下半节的真机项"**。
 
 - 纯 Python 测试套（Python 3.9 + 当前版本）。POSIX 专有的检查（文件 mode、
   launchd/cron、`fcntl` flock）用 `sys.platform` / `os.name` / `try: import fcntl`
